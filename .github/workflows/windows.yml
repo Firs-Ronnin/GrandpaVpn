@@ -1,20 +1,6 @@
 name: GrandpaVpn Windows x64
 on:
   push:
-    branches: [main]
-    # GitHub applies path filters to branch pushes only. Version tags always build.
-    paths:
-      - '.github/workflows/windows.yml'
-      - 'CMakeLists.txt'
-      - 'cmake/**'
-      - '3rdparty/**'
-      - 'core/gen/*.proto'
-      - 'include/**'
-      - 'src/**'
-      - 'res/**'
-      - 'tests/**'
-      - 'script/check_translations.ps1'
-      - 'script/sync_release.ps1'
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
       - '[vV][0-9]+.[0-9]+.[0-9]+'
@@ -28,6 +14,10 @@ on:
         description: Reuse compiled C and C++ objects with sccache
         type: boolean
         default: true
+      cache_only:
+        description: Warm Qt cache only (skip Windows packaging)
+        type: boolean
+        default: false
       attach_from_run:
         description: Optional run ID to attach missing release files instead of rebuilding (requires main and tag, published releases update immediately)
         type: string
@@ -40,18 +30,15 @@ jobs:
   windows:
     if: >-
       (github.event_name == 'workflow_dispatch' && !inputs.attach_from_run) ||
-      (github.event_name == 'push' && !github.event.deleted && (github.ref == 'refs/heads/main' || github.event.created))
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'Warm Qt cache on main' || 'Windows x64' }}
-    concurrency:
-      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'grandpavpn-qt-cache-main' || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      (github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted)
+    name: ${{ inputs.cache_only && 'Warm Qt cache' || 'Windows x64' }}
     runs-on: windows-2022
     timeout-minutes: 90
     outputs:
       version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
     env:
-      CACHE_ONLY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      CACHE_ONLY: ${{ inputs.cache_only || false }}
       QT_VERSION: "6.12.1_legacy"
       PROTOC_VERSION: "36.2"
       GOTOOLCHAIN: local
@@ -188,7 +175,7 @@ jobs:
 
       - name: Set up compiler cache
         id: sccache
-        if: github.event_name == 'push' || inputs.compiler_cache
+        if: github.event_name == 'push' || inputs.compiler_cache || inputs.cache_only
         continue-on-error: ${{ env.CACHE_ONLY != 'true' }}
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
