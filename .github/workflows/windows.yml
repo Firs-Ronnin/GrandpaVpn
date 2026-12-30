@@ -1,6 +1,11 @@
 name: GrandpaVpn Windows x64
 on:
   workflow_dispatch:
+    inputs:
+      compiler_cache:
+        description: Reuse compiled C and C++ objects with sccache
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -14,6 +19,8 @@ jobs:
       QT_VERSION: "6.12.1_legacy"
       PROTOC_VERSION: "36.2"
       GOTOOLCHAIN: local
+      SCCACHE_GHA_ENABLED: "on"
+      SCCACHE_GHA_VERSION: grandpavpn-msvc-x64-v1
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -76,23 +83,74 @@ jobs:
           ./build/simple_session.exe
           if ($LASTEXITCODE) { throw "Session test failed at line $LASTEXITCODE" }
 
-      - name: Build Qt client
+      - name: Prepare Qt, OpenSSL and routing list
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 -o qt.7z "https://github.com/throneproj/buildqt/releases/download/Qt_$QT_VERSION/Qt_${QT_VERSION}_x64.7z"
-          curl -fsSL --retry 3 -o openssl.7z https://github.com/throneproj/env_windows_legacy/releases/download/latest/openssl_x64.7z
+          mkdir -p build
+          curl --parallel --fail-early -fsSL --retry 3 \
+            -o qt.7z "https://github.com/throneproj/buildqt/releases/download/Qt_$QT_VERSION/Qt_${QT_VERSION}_x64.7z" \
+            -o openssl.7z https://github.com/throneproj/env_windows_legacy/releases/download/latest/openssl_x64.7z \
+            -o build/srslist.h https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h
           7z x -y qt.7z
           7z x -y openssl.7z
-          export CMAKE_PREFIX_PATH="$PWD/Qt/lib/cmake"
-          export OPENSSL_ROOT_DIR="$PWD/openssl"
-          mkdir -p build
-          pwsh -NoProfile -File script/check_translations.ps1
-          curl -fsSL --retry 3 -o build/srslist.h https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGRANDPAVPN_TESTS=ON
-          cmake --build build --parallel 3
+
+      - name: Check Russian translations
+        shell: pwsh
+        run: ./script/check_translations.ps1
+
+      - name: Set up compiler cache
+        id: sccache
+        if: inputs.compiler_cache
+        continue-on-error: true
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.23.0
+
+      - name: Configure Qt client
+        shell: pwsh
+        env:
+          USE_CACHE: ${{ steps.sccache.outcome == 'success' }}
+        run: |
+          $env:CMAKE_PREFIX_PATH = "$PWD/Qt/lib/cmake"
+          $env:OPENSSL_ROOT_DIR = "$PWD/openssl"
+          $launchers = @()
+          if ($env:USE_CACHE -eq 'true') {
+            $launchers = @('-DCMAKE_C_COMPILER_LAUNCHER=sccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=sccache')
+          } else {
+            Write-Host 'Building without compiler cache'
+          }
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGRANDPAVPN_TESTS=ON @launchers
+
+      - name: Build Qt client
+        shell: pwsh
+        run: |
+          # Limit simultaneous MSVC unity builds to keep peak memory bounded.
+          $jobs = [Math]::Min(4, [Environment]::ProcessorCount)
+          Write-Host "Ninja parallel jobs = $jobs"
+          cmake --build build --parallel $jobs
+
+      - name: Show compiler cache statistics
+        if: always() && steps.sccache.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          '### Qt compiler cache' >> $env:GITHUB_STEP_SUMMARY
+          '' >> $env:GITHUB_STEP_SUMMARY
+          sccache --show-stats | ForEach-Object {
+            Write-Host $_
+            "    $_" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Test Qt client
+        shell: bash
+        run: |
+          set -euo pipefail
           ctest --test-dir build -R '^simple_' --no-tests=error --output-on-failure
-          bash script/deploy_windows.sh
+
+      - name: Assemble Windows package and test routing rules
+        shell: bash
+        run: bash script/deploy_windows.sh
 
       - name: Save window previews from synthetic tests
         if: always() && hashFiles('build/panel-checks/**/*.png') != ''
