@@ -1,0 +1,41 @@
+# Quick start
+
+[Русский](../../QUICKSTART.txt)
+
+The app's interface is in Russian. English translations of the labels are given in parentheses.
+
+## First launch
+
+1. Copy the subscription link you received.
+2. Open GrandpaVpn and press **Вставить ссылку** (Paste link).
+3. Press **Включить VPN** (Turn VPN on). If Windows asks for permission to start the GrandpaVpn core, allow it.
+4. Wait for **VPN включён** (VPN is on). The server is selected automatically.
+
+To disconnect, press **Выключить VPN** (Turn VPN off). Closing the window only hides it. Use the GrandpaVpn shortcut to open it again.
+
+## Connection problems
+
+| Label | What to do |
+|---|---|
+| **Ждём интернет…** (Waiting for internet) | Check your internet connection. GrandpaVpn reconnects when the network returns. |
+| **Подключаемся заново…** (Reconnecting) | Wait while GrandpaVpn looks for a working server. |
+| **Повторить** (Retry) | Press the button to try again. If it keeps failing, check the subscription with your provider. |
+
+## Manage the subscription
+
+Click the GrandpaVpn title at the top of the window three times, or press `Ctrl+Shift+S`.
+
+- **Обновить подписку** (Update subscription) downloads the current server list. This also happens automatically while the app is running, including in the tray.
+- **Сменить подписку** (Change subscription) replaces the link. Turn the VPN off first, then press **Вставить ссылку** (Paste link) and **Проверить и сменить** (Check and switch). If the check fails, the old subscription is kept.
+
+Press **Назад** (Back) to return to the main button.
+
+## Update
+
+Right-click the tray icon, choose **Выход** (Exit), and run the new installer. Your subscription is kept. Windows may ask for permission again if the core has changed.
+
+## Uninstall
+
+Open **Installed apps** in Windows Settings, select GrandpaVpn and choose **Uninstall**. After you confirm, the app turns the VPN off and closes.
+
+Subscriptions, settings and logs remain in `%LOCALAPPDATA%\GrandpaVpn`. Keep this folder and any backups private.

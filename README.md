@@ -1,86 +1,80 @@
 # GrandpaVpn
 
-GrandpaVpn — настольный клиент на базе Throne. Цель проекта — подключение одной кнопкой с автоматическим выбором сервера из подписки и восстановлением соединения при сбое.
+[![Release](https://img.shields.io/github/v/release/Firs-Ronnin/GrandpaVpn)](https://github.com/Firs-Ronnin/GrandpaVpn/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
 
-**Первый прототип.** По умолчанию открывается простое окно на русском языке. При запуске VPN клиент применяет TUN и Bypass Russia. Селектор Throne выбирает сервер по доступности и задержке, затем в фоне сравнивает скорость загрузки. Полную [сборку Windows x64](BUILD.md) и подключение на чистой Windows ещё предстоит проверить.
+**English** | [Русский](README.ru.md)
 
-## Платформа, язык и сборка
+A one-button VPN client for Windows, based on [Throne](https://github.com/throneproj/Throne) and powered by [sing-box](https://github.com/SagerNet/sing-box). Paste a subscription link, press the button, and GrandpaVpn picks a server and keeps the connection alive.
 
-- **Только Windows x64.** Сборки и тестирование под другие ОС в план не входят.
-- **Русский по умолчанию** при любом языке Windows. Все надписи, сообщения об ошибках и подсказки простого режима переводятся средствами Qt. Переключателя языка на главном экране нет. Для нового языка достаточно добавить каталог перевода и зарегистрировать его в сборке и настройках.
-- **Сборка в GitHub Actions.** Ручная сборка сохраняет установщик и ZIP в артефактах. При отправке нового тега GitHub Actions [добавляет файлы выпуска](BUILD.md#как-выпустить-новую-версию) в существующий релиз или создаёт черновик. В опубликованном релизе вложения сразу видны пользователям. [Памятка по первому запуску](QUICKSTART.txt) входит в оба варианта.
-- [Результаты тестов и проверка с пользователями](TESTING.md) показывают, что уже проверено и что осталось до выпуска.
+GrandpaVpn does not provide VPN servers. You need a subscription link from your provider.
 
-## Как пользоваться простым режимом
+## Features
 
-При первом запуске скопируйте ссылку на подписку и нажмите **Вставить ссылку**. Можно ввести её вручную. После проверки нажмите **Включить VPN**. Если Windows запросит разрешение на запуск ядра, подтвердите его. Дождитесь надписи **VPN включён**.
+- One main button to turn the VPN on and off
+- Automatic server selection by availability, latency and download speed
+- Automatic recovery after server failures, network changes and sleep
+- System-wide tunneling (TUN), no per-app proxy setup
+- Direct access to Russian sites on the bypass list
+- Automatic subscription updates
+- Full Throne interface available with `--advanced`
 
-| Ситуация | Надпись в окне | Основная кнопка |
-|---|---|---|
-| Первый запуск без подписки | Добавьте подписку | Вставить ссылку |
-| Подписка загружена | VPN выключен | Включить VPN |
-| Подготовка | Подключаемся… | Подождите… |
-| Идёт проверка | Выбираем сервер… | Подождите… |
-| Есть рабочее подключение | VPN включён | Выключить VPN |
-| Сервер перестал отвечать | Подключаемся заново… | Выключить VPN |
-| Пропал интернет | Ждём интернет… | Выключить VPN |
-| Отключение | Выключаем VPN… | Подождите… |
-| Нет доступных серверов | VPN выключен и пояснение | Повторить |
+The simple interface and the installer are in Russian, regardless of the Windows language.
 
-Статус «VPN включён» требует подтверждения активного профиля, маршрута, TUN и доступности выбранного сервера. Российские ресурсы из списка обхода открываются напрямую. Для исключений из списка блокировок используется VPN.
+## Installation
 
-- При первой настройке ссылку читает приложение только по нажатию. После проверки она сохраняется. Системное разрешение на TUN запрашивается при необходимости с коротким объяснением.
-- В обычном режиме нет таблиц, технических терминов, тестов, переключателей сети и меню по правой кнопке. Нажатия во время коротких переходов игнорируются. У ожидания есть предел.
-- Крестик сворачивает окно в область уведомлений, VPN продолжает работать. Повторный запуск открывает то же окно. Явный выход при активном VPN требует подтверждения.
-- Для настройки закройте приложение через **Выход** в области уведомлений и запустите `GrandpaVpn.exe --advanced`. Простой режим использует одну подписку. Управление группами и ручной выбор доступны в полном режиме.
+Requires 64-bit (x64) Windows. Download the latest version from [Releases](https://github.com/Firs-Ronnin/GrandpaVpn/releases/latest):
 
-[Инструкция для помощника и сравнение с Throne](COMPATIBILITY.md) объясняют, какие данные общие и как проверить сохранность ручных настроек.
+- `GrandpaVpn-<version>-windows-x64-setup.exe`: installer for the current user
+- `GrandpaVpn-<version>-windows-x64.zip`: archive that runs without installation
 
-## Как выбирается сервер
+The files are not code-signed, so Windows may show a warning. You can compare their hashes with the `SHA256SUMS.txt` file attached to the release.
 
-Первое подключение не ждёт проверки скорости. Через пять секунд после подключения клиент может сравнить текущий сервер и ещё до двух исправных серверов с близкой задержкой. Для сравнения подходят узлы, у которых задержка отличается от лучшей максимум на 20 мс или 20% в зависимости от того, что больше. При единственном подходящем сервере проверка скорости не запускается.
+## Usage
 
-Клиент переключает новые соединения на другой сервер, если он быстрее текущего как минимум на 30% в двух последовательных сравнениях. Второе сравнение идёт в обратном порядке. Если замеры не удались, соединение остаётся под управлением обычного селектора. Предпочтение действует до десяти минут. Отказ узла, рост задержки за пределы допуска, смена сети и обновление состава подписки сбрасывают его.
+1. Copy your subscription link.
+2. Open GrandpaVpn and press **Вставить ссылку** (Paste link).
+3. Press **Включить VPN** (Turn VPN on) and allow the VPN core to start if Windows asks.
+4. Wait for **VPN включён** (VPN is on).
 
-При стабильной сети сравнение повторяется примерно раз в десять минут. Для каждого замера ядро запрашивает 1 МиБ через проверяемый сервер у `speed.cloudflare.com`. С подтверждением результата это до пяти загрузок за цикл, плюс служебный трафик. Эти данные могут учитываться провайдером подписки. Клиент не ограничивает скорость и объём пользовательского трафика.
+Closing the window leaves the VPN running in the notification area. To quit, choose **Выход** (Exit) from the tray icon menu.
 
-## Если прервалось соединение
+To update or change the subscription, click the GrandpaVpn title three times or press `Ctrl+Shift+S`. Turn the VPN off before changing it.
 
-При потере интернета после подключения оставьте VPN включённым. Когда сеть вернётся, программа сама проверит сервер. Надпись **Ждём интернет…** означает, что рабочее подключение пока не подтверждено. После выхода компьютера из сна или смены Wi-Fi программа ждёт свежего ответа сервера. Кнопка **Выключить VPN** отменяет восстановление.
+### Advanced mode
 
-Если интернет доступен, программа ищет рабочий сервер в подписке. На восстановление отводится до двух минут. При неудаче появятся пояснение и кнопка **Повторить**. Если служба VPN несколько раз завершится с ошибкой, автоматические перезапуски могут прекратиться раньше.
+Advanced mode provides manual server selection, profiles, routing, DNS, logs and backups. Exit GrandpaVpn, then run this from the program folder:
 
-## Как сохранить возможности Throne
+```powershell
+./GrandpaVpn.exe --advanced
+```
 
-GrandpaVpn содержит самостоятельную копию [исходников Throne](https://github.com/throneproj/Throne/tree/56cc656a7d266d08d3807c53d982fd0a4b327f49). Соседний каталог Throne для сборки не требуется. Сохранены [исходный README с указанием авторов и зависимостей](README.Throne.md) и [лицензия](LICENSE).
+Both modes share the same data. See [Advanced mode](docs/en/advanced-mode.md).
 
-Интерфейс реализован на Qt 6 Widgets. Один исполняемый файл запускает простой или расширенный интерфейс. Оба используют один и тот же движок, хранилище GrandpaVpn и штатный процесс ядра. Режим выбирается до создания окна. В одном процессе работает только один интерфейс.
+## Data and network use
 
-| Слой | Ответственность |
-|---|---|
-| Простое окно | Показать состояние, принять одно действие, объяснить ошибку |
-| Контроллер GrandpaVpn | Хранить намерение пользователя, согласовать подписку, маршрут, TUN и автовыбор, отбрасывать устаревшие события |
-| Адаптеры Throne | Передать команды в `EngineHost`, обработать запросы `EnginePolicy` и события движка |
-| Существующий backend | Подписки, протоколы, конфигурации, работа ядра, тесты, маршрутизация и переключение между серверами |
+- Subscriptions, settings and logs are stored in `%LOCALAPPDATA%\GrandpaVpn` and remain after uninstalling. Keep this folder private because it contains your subscription link.
+- When several servers have similar latency, GrandpaVpn compares their speed about every 10 minutes. Each cycle makes up to five 1 MiB downloads from `speed.cloudflare.com` through the VPN. This may count toward your subscription's traffic limit.
 
-## Что показал анализ исходников
+## Building
 
-Проверена локальная ветка `dev` Throne на коммите `56cc656a7d266d08d3807c53d982fd0a4b327f49`. Таблица описывает исходную версию до адаптации. Пути даны относительно корня Throne.
+Windows x64 builds run in GitHub Actions: **Actions → GrandpaVpn Windows x64 → Run workflow**. The client uses C++20 and Qt 6, and the core is written in Go. See the [build guide](docs/en/build.md).
 
-| Участок | Что важно для реализации |
-|---|---|
-| `src/ui/app/GuiStartup.cpp`, `res/translations/ru_RU.ts`, `CMakeLists.txt` | В Throne уже есть русский перевод и генерация файлов `.qm`. На новой установке GrandpaVpn нужно явно выбрать `ru_RU`, поскольку Throne по умолчанию учитывает язык системы. |
-| `.github/workflows/windows.yml`, `script/deploy_windows.sh`, `script/pack_release.sh` | Один каталог Windows x64 используется для ZIP и установщика Inno Setup. Сценарий сравнивает содержимое обоих пакетов с ним по SHA-256. |
-| `CMakeLists.txt`, `src/main.cpp`, `include/engine/EngineHost.h` | Сейчас GUI и движок собираются в одной цели. В точке запуска окно передаётся в `EngineHost::init(window, window)`. Для простого режима нужны свои обработчики вызовов движка. Создавать скрытое полное окно для работы VPN не требуется по контракту `init`. Остальные зависимости от окна нужно проверить при сборке. |
-| `include/engine/services/GroupService.h`, `src/configs/sub/GroupUpdater.cpp`, `include/database/SettingsValues.h` | Для обновляемой подписки подходят `GroupService::Add` и `Update`. У `ImportService::Source::Url` загрузка разовая. Флага `autoUpdate` недостаточно, глобальный интервал по умолчанию отключён (`-30`). |
-| `src/engine/autoselector/AutoSelectorController.cpp`, `src/configs/AutoSelectorPlan.cpp` | Уже есть поиск подходящих профилей, ранний старт после успешных проверок, перерасчёт после обновления подписки и восстановление при исчерпании пула. Допустимы не все комбинации протоколов и цепочек. |
-| `src/engine/tests/TestRunner.cpp`, `core/internal/probe/speedtest.go` | Тест пропускной способности существует отдельно от ранжирования по задержке. Простой тест читает тело ответа до конца или тайм-аута. Для фоновых проверок нужен также предел объёма. |
-| `src/configs/generate_outbounds.cpp`, `src/stats/autoselector/AutoSelectorMonitor.cpp` | Итоговый сервер выбирает ядро. Сортировка списка в UI ничего не меняет. Вызов `RequestSelect` сохраняет предпочтение в `pinnedID`, поэтому временный выбор по скорости должен иметь срок действия. |
-| `script/fetch_rulesets.sh`, `include/configs/RuleSetMirror.h` | Сборочный скрипт загружает отдельные файлы `Profile_Russia`, `Bypass_Russia` и `Proxy_Russia_Blocked`. Нужен именно `Bypass_Russia`. В этой копии репозитория содержимого готового пресета нет. Фактические правила предстоит проверить при упаковке. |
-| `src/engine/connection/ConnectionModes.cpp`, `include/sys/CoreElevation.hpp` | Результат `setTun` и `chooseRoute` означает, произошёл ли перезапуск. Состояние TUN проверяется через `runningTun()`, активный маршрут проверяется отдельно. На Windows после обновления ядра может снова потребоваться разрешение. |
+## Documentation
 
-## Границы первого выпуска
+- [Quick start](docs/en/quickstart.md)
+- [Advanced mode](docs/en/advanced-mode.md)
+- [Build and release](docs/en/build.md)
+- [Release testing](TESTING.md) (in Russian)
 
-Обязательны работа одной кнопкой, автоматические замеры задержки и скорости, выбор и замена сервера, TUN, Bypass Russia и доступ к полным возможностям для настройки. Маршрут российского трафика и страна выхода VPN — независимые вещи. Исключать серверы РФ из подписки по умолчанию оснований нет.
+## Contributing
 
-Предложения для первого выпуска — одна активная подписка в простом режиме, запуск VPN по нажатию и отдельный вход для поддержки. Несколько групп и ручной выбор остаются в расширенном режиме. Автоподключение при загрузке Windows и окончательные параметры тестов можно решить после проверки первого прототипа.
+Report bugs and suggest changes in [Issues](https://github.com/Firs-Ronnin/GrandpaVpn/issues). Include the GrandpaVpn and Windows versions and the steps to reproduce the problem. Remove subscription links and keys from logs and screenshots.
+
+## Credits
+
+GrandpaVpn is based on [Throne at commit `56cc656`](https://github.com/throneproj/Throne/tree/56cc656a7d266d08d3807c53d982fd0a4b327f49). The [original README](README.Throne.md) lists its authors and dependencies.
+
+## License
+
+[GNU General Public License v3.0](LICENSE)

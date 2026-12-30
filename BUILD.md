@@ -1,5 +1,7 @@
 # Сборка GrandpaVpn для Windows x64
 
+[English](docs/en/build.md)
+
 ## Как получить установщик и ZIP
 
 1. После загрузки проекта в GitHub убедитесь, что в основной ветке есть [windows.yml](.github/workflows/windows.yml). Файлы исходного кода, включая `core` и `3rdparty`, должны попасть в тот же репозиторий.
