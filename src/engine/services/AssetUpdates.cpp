@@ -44,7 +44,8 @@ namespace Engine::AssetUpdates {
         }
 
         bool assetGeoPresent(GeoFile file) {
-            return QFileInfo(assetGeoFilePath(file)).isFile();
+            const QFileInfo info(assetGeoFilePath(file));
+            return info.isFile() && info.size() > 0;
         }
 
         QString assetGeoConfiguredUrl(GeoFile file) {
@@ -109,7 +110,7 @@ namespace Engine::AssetUpdates {
             status.fileName = assetGeoFileName(file);
             status.url = assetGeoConfiguredUrl(file);
             const QFileInfo info(assetGeoFilePath(file));
-            status.present = info.isFile();
+            status.present = info.isFile() && info.size() > 0;
             if (status.present) {
                 status.size = info.size();
                 status.modifiedAt = info.lastModified().toSecsSinceEpoch();

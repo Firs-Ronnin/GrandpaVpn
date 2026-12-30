@@ -5,7 +5,7 @@ namespace Grandpa {
     class Session {
     public:
         using Serial = unsigned long long;
-        enum class Phase { Off, Preparing, Starting, Online, Recovering, Stopping, Failed };
+        enum class Phase { Off, Preparing, Starting, Downloading, Online, Recovering, Stopping, Failed };
         struct Observation {
             bool idle = false;
             bool running = false;
@@ -21,7 +21,7 @@ namespace Grandpa {
         int profile() const { return profile_; }
         bool accepted() const { return wantsVpn() && accepted_; }
         bool wantsVpn() const {
-            return phase_ == Phase::Preparing || phase_ == Phase::Starting ||
+            return phase_ == Phase::Preparing || phase_ == Phase::Starting || phase_ == Phase::Downloading ||
                    phase_ == Phase::Online || phase_ == Phase::Recovering;
         }
 
@@ -30,6 +30,7 @@ namespace Grandpa {
             serial_ = serial;
             profile_ = route_ = -1;
             accepted_ = false;
+            triedDownload_ = false;
             phase_ = Phase::Preparing;
             return true;
         }
@@ -42,8 +43,27 @@ namespace Grandpa {
             return true;
         }
 
+        bool pendingStart(Serial serial, int profile) const {
+            return phase_ == Phase::Starting && serial == serial_ && profile == profile_ && !accepted_;
+        }
+
+        bool waitForAssets(Serial serial, int profile) {
+            if (!pendingStart(serial, profile) || triedDownload_) return false;
+            triedDownload_ = true;
+            phase_ = Phase::Downloading;
+            return true;
+        }
+
+        bool assetsReady(Serial next) {
+            if (phase_ != Phase::Downloading || next <= serial_) return false;
+            serial_ = next;
+            profile_ = route_ = -1;
+            phase_ = Phase::Preparing;
+            return true;
+        }
+
         bool started(Serial serial, int profile, bool ok) {
-            if (phase_ != Phase::Starting || serial != serial_ || profile != profile_ || accepted_) return false;
+            if (!pendingStart(serial, profile)) return false;
             if (ok) accepted_ = true;
             else stop(true);
             return true;
@@ -78,6 +98,7 @@ namespace Grandpa {
         int profile_ = -1;
         int route_ = -1;
         bool accepted_ = false;
+        bool triedDownload_ = false;
         bool failed_ = false;
     };
 }

@@ -298,6 +298,11 @@ namespace Engine {
                 return false;
             }
             if (!error.isEmpty()) {
+                // The simple window owns the download and retries with a new start serial.
+                if (m_options.simple && resolved.serial && Engine::AssetUpdates::ClassifyGeoError(error).isGeo) {
+                    finish(StartOutcome::GeoAssetsMissing, error);
+                    return false;
+                }
                 std::function<void()> onGeoInstalled;
                 if (m_options.geoAutoDownload) {
                     // The request's token: a stop held during this start has moved it on already.

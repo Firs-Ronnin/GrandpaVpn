@@ -10,6 +10,7 @@
 #include "include/engine/tests/TestRunner.h"
 #include "include/engine/autoselector/AutoSelectorController.h"
 #include "include/engine/connection/ConnectionManager.h"
+#include "include/engine/services/AssetUpdates.h"
 #include "include/engine/supervisor/CoreSupervisor.h"
 #include "include/global/RunningProfiles.hpp"
 #include "include/stats/autoselector/AutoSelectorMonitor.hpp"
@@ -29,7 +30,10 @@ namespace Grandpa {
         }
         deadline_.setSingleShot(true);
         connect(&deadline_, &QTimer::timeout, this, [this] {
-            if (session_.wantsVpn()) stop(tr("No server responded. Check your internet connection and try again."));
+            if (phase() == Phase::Downloading)
+                stop(tr("Could not download the files needed for this subscription. Try again."));
+            else if (session_.wantsVpn())
+                stop(tr("No server responded. Check your internet connection and try again."));
         });
         connect(host_->supervisor(), &Engine::CoreSupervisor::coreStarted, this, [this] {
             if (phase() == Phase::Preparing && !granting_) prepare();
@@ -39,12 +43,23 @@ namespace Grandpa {
         });
         connect(host_->supervisor(), &Engine::CoreSupervisor::stateChanged, this, &Controller::observe, Qt::QueuedConnection);
         connect(host_, &Engine::EngineControl::startFinished, this,
-                [this](quint64 serial, int id, Engine::StartOutcome result, const QString &) {
-            if (closing_ || !session_.started(serial, id, result == Engine::StartOutcome::Started)) return;
-            if (result != Engine::StartOutcome::Started) {
-                stop(result == Engine::StartOutcome::TunFailed
-                     ? tr("Windows could not start the VPN adapter. Close other VPNs and try again.")
-                     : tr("Could not connect. Check your internet connection and try again."));
+                [this](quint64 serial, int id, Engine::StartOutcome result, const QString &error) {
+            using Outcome = Engine::StartOutcome;
+            if (closing_ || !session_.pendingStart(serial, id)) return;
+            if (result == Outcome::GeoAssetsMissing) {
+                downloadAssets(serial, id, error);
+                return;
+            }
+            if (!session_.started(serial, id, result == Outcome::Started)) return;
+            if (result != Outcome::Started) {
+                if (result == Outcome::TunFailed)
+                    stop(tr("Windows could not start the VPN adapter. Close other VPNs and try again."));
+                else if (result == Outcome::StrictRouteUnavailable || result == Outcome::KillSwitchInactive)
+                    stop(tr("Windows could not enable network protection. Ask for help."));
+                else if (result == Outcome::CoreUnavailable)
+                    stop(tr("The VPN service could not start. Try again."));
+                else
+                    stop(tr("Could not start the VPN. Try again."));
                 return;
             }
             deadline_.stop();
@@ -84,7 +99,7 @@ namespace Grandpa {
 
     void Controller::toggle() {
         if (closing_ || !configured_ || importing_ || granting_) return;
-        if (phase() == Phase::Online || phase() == Phase::Recovering) {
+        if (phase() == Phase::Online || phase() == Phase::Recovering || phase() == Phase::Downloading) {
             stop();
             return;
         }
@@ -142,6 +157,44 @@ namespace Grandpa {
         subscriptionId_ = target.subscription;
         emit changed();
         host_->start({.profileId = target.profile, .interactive = false, .serial = serial});
+    }
+
+    void Controller::downloadAssets(Session::Serial serial, int profile, const QString &error) {
+        using namespace Engine::AssetUpdates;
+        const auto geo = ClassifyGeoError(error);
+        if (geo.missingCategory || !geo.isGeo) {
+            stop(tr("The routing files do not support this subscription. Ask for help updating them."));
+            return;
+        }
+        if (!session_.waitForAssets(serial, profile)) {
+            stop(tr("Could not download the files needed for this subscription. Try again."));
+            return;
+        }
+        needGeoIp_ = geo.refGeoip;
+        needGeoSite_ = geo.refGeosite;
+        // Xray reports only the first missing file. Fetch both, preserving existing files.
+        // A cancelled connection may have left the same download in progress.
+        GeoRequest request;
+        request.onlyMissing = true;
+        UpdateGeoAssets(request, {});
+        deadline_.start(180000);
+        emit changed();
+    }
+
+    void Controller::checkDownload() {
+        using namespace Engine::AssetUpdates;
+        if (GeoUpdateRunning()) return;
+        for (const auto &status : GeoStatus()) {
+            const bool required = status.file == GeoFile::GeoIp ? needGeoIp_ : needGeoSite_;
+            if (required && (!status.present || status.size <= 0)) {
+                stop(tr("Could not download the files needed for this subscription. Try again."));
+                return;
+            }
+        }
+        if (!session_.assetsReady(host_->nextStartSerial())) return;
+        deadline_.start(60000);
+        emit changed();
+        prepare();
     }
 
     void Controller::requestGrant() {
@@ -271,6 +324,11 @@ namespace Grandpa {
             .idle = state == Engine::ConnectionState::Idle && !running && !host_->connection()->stopPending(),
             .running = live, .profile = running ? running->id : -1,
             .route = Configs::RunningRouteId(), .tun = host_->runningTun()};
+        // startFinished can precede the engine's transition back to Idle.
+        if (before == Phase::Downloading) {
+            if (snapshot.idle) checkDownload();
+            return;
+        }
         if (session_.unexpectedConnection(snapshot)) {
             stop(tr("VPN stopped because the required network settings were not applied."));
             return;

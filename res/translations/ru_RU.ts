@@ -19789,8 +19789,20 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>Windows не удалось запустить сетевой адаптер. Закройте другие VPN и попробуйте снова.</translation>
     </message>
     <message>
-        <source>Could not connect. Check your internet connection and try again.</source>
-        <translation>Не удалось подключиться. Проверьте интернет и попробуйте снова.</translation>
+        <source>Could not start the VPN. Try again.</source>
+        <translation>Не удалось включить VPN. Попробуйте ещё раз.</translation>
+    </message>
+    <message>
+        <source>Could not download the files needed for this subscription. Try again.</source>
+        <translation>Не удалось загрузить файлы для подписки. Попробуйте ещё раз.</translation>
+    </message>
+    <message>
+        <source>The routing files do not support this subscription. Ask for help updating them.</source>
+        <translation>Для этой подписки нужны другие файлы маршрутизации. Попросите помочь с обновлением.</translation>
+    </message>
+    <message>
+        <source>Windows could not enable network protection. Ask for help.</source>
+        <translation>Windows не удалось включить защиту сети. Обратитесь за помощью.</translation>
     </message>
     <message>
         <source>Could not load the subscription. Check the link and your internet connection.</source>
@@ -19850,6 +19862,18 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>Grandpa::Panel</name>
+    <message>
+        <source>Downloading files…</source>
+        <translation>Загружаем файлы…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>VPN will connect automatically when the download finishes.</source>
+        <translation>После загрузки VPN включится автоматически.</translation>
+    </message>
     <message>
         <source>Waiting for internet…</source>
         <translation>Ждём интернет…</translation>

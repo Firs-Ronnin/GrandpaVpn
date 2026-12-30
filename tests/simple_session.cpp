@@ -74,6 +74,32 @@ int main() {
     session.observe(idle);
     CHECK(session.phase() == Phase::Failed);
 
+    // A missing Xray database is recoverable once per click, with a new start serial.
+    Session geo;
+    CHECK(geo.begin(10) && geo.dispatch(10, 7, 42));
+    CHECK(!geo.waitForAssets(9, 7) && !geo.waitForAssets(10, 8));
+    CHECK(geo.waitForAssets(10, 7));
+    geo.observe(idle);
+    CHECK(geo.phase() == Phase::Downloading && geo.wantsVpn() && !geo.accepted());
+    CHECK(!geo.begin(11) && !geo.dispatch(10, 7, 42) && !geo.started(10, 7, true));
+    CHECK(!geo.assetsReady(10) && geo.assetsReady(11));
+    CHECK(geo.dispatch(11, 7, 42) && !geo.started(10, 7, false));
+    CHECK(!geo.waitForAssets(11, 7));
+    CHECK(geo.started(11, 7, true));
+    geo.observe(good);
+    CHECK(geo.phase() == Phase::Online);
+    geo.stop();
+    geo.observe(idle);
+    CHECK(geo.begin(12) && geo.dispatch(12, 7, 42) && geo.waitForAssets(12, 7));
+    geo.stop();
+    CHECK(!geo.assetsReady(13));
+    geo.observe(idle);
+    CHECK(geo.phase() == Phase::Off && !geo.assetsReady(13));
+    CHECK(geo.begin(13) && geo.dispatch(13, 7, 42) && geo.waitForAssets(13, 7));
+    geo.stop(true);
+    geo.observe(idle);
+    CHECK(geo.phase() == Phase::Failed && !geo.assetsReady(14));
+
     using Recovery = Grandpa::Recovery;
     using Issue = Recovery::Issue;
     // A selector state alone is not proof of a successful probe. An exhausted

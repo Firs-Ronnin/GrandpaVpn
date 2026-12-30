@@ -152,6 +152,10 @@ namespace Grandpa {
             status = tr("VPN is off");
             action = phase == Phase::Off ? tr("Turn VPN on") : tr("Retry");
             hint = tr("The server will be selected automatically.");
+        } else if (phase == Phase::Downloading) {
+            status = tr("Downloading files…");
+            action = tr("Cancel");
+            hint = tr("VPN will connect automatically when the download finishes.");
         } else if (phase == Phase::Online || phase == Phase::Recovering) {
             status = phase == Phase::Online ? tr("VPN is on") :
                      state_.waitingForNetwork ? tr("Waiting for internet…") : tr("Reconnecting…");

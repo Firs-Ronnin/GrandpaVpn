@@ -87,6 +87,7 @@ int main(int argc, char **argv) {
         {Phase::Off, false, "VPN выключен", "Включить VPN", true, "off"},
         {Phase::Preparing, false, "Подключаемся…", "Подождите…", false, "preparing"},
         {Phase::Starting, false, "Выбираем сервер…", "Подождите…", false, "starting"},
+        {Phase::Downloading, false, "Загружаем файлы…", "Отмена", true, "downloading"},
         {Phase::Online, false, "VPN включён", "Выключить VPN", true, "online"},
         {Phase::Recovering, false, "Подключаемся заново…", "Выключить VPN", true, "recovering"},
         {Phase::Recovering, true, "Ждём интернет…", "Выключить VPN", true, "offline"},

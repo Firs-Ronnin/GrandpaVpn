@@ -35,6 +35,8 @@ namespace Grandpa {
 
     private:
         void prepare();
+        void downloadAssets(Session::Serial serial, int profile, const QString &error);
+        void checkDownload();
         void observe();
         void stop(const QString &error = {});
         void updateRecovery(bool live);
@@ -58,6 +60,8 @@ namespace Grandpa {
         bool importing_ = false;
         bool granting_ = false;
         bool grantAttempted_ = false;
+        bool needGeoIp_ = false;
+        bool needGeoSite_ = false;
         bool closing_ = false;
     };
 }
