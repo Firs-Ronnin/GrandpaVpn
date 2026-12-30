@@ -1,0 +1,147 @@
+name: GrandpaVpn Windows x64
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      INPUT_VERSION: "0.1.0"
+      QT_VERSION: "6.12.1_legacy"
+      PROTOC_VERSION: "36.2"
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch dashboard for the advanced interface
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: SagerNet/sing-box-dashboard
+          ref: gh-pages
+          path: res/dashboard
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: core/go.sum
+
+      - name: Install protobuf tools
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'protobuf'
+          $url = "https://github.com/protocolbuffers/protobuf/releases/download/v$env:PROTOC_VERSION/protoc-$env:PROTOC_VERSION-win64.zip"
+          curl.exe -fsSL --retry 3 $url -o "$tools.zip"
+          if ($LASTEXITCODE) { throw 'protoc download failed' }
+          Expand-Archive -LiteralPath "$tools.zip" -DestinationPath $tools
+          "$tools\bin" >> $env:GITHUB_PATH
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          if ($LASTEXITCODE) { throw 'protoc-gen-go installation failed' }
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+
+      - name: Build Windows core and collect matching DLLs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s res/dashboard/index.html
+          bash script/build_go.sh
+
+      - name: Configure Visual Studio x64
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC not found' }
+          $bat = Join-Path $env:RUNNER_TEMP 'vcvars.cmd'
+          Set-Content -LiteralPath $bat -Encoding ascii -Value "@call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64 >nul && set"
+          $vars = & $bat
+          if (!($vars -ceq "VSCMD_ARG_TGT_ARCH=x64")) { throw 'MSVC x64 initialization failed' }
+          foreach ($line in $vars) {
+            $name, $value = $line -split '=', 2
+            if ($name -and $null -ne $value -and $value -cne [Environment]::GetEnvironmentVariable($name)) {
+              "$name=$value" >> $env:GITHUB_ENV
+            }
+          }
+
+      - name: Test simple connection state transitions
+        shell: pwsh
+        run: |
+          cl.exe /nologo /std:c++20 /EHsc /I. tests/simple_session.cpp /Fe:build/simple_session.exe
+          if ($LASTEXITCODE) { throw 'Session test build failed' }
+          ./build/simple_session.exe
+          if ($LASTEXITCODE) { throw "Session test failed at line $LASTEXITCODE" }
+
+      - name: Build Qt client
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o qt.7z "https://github.com/throneproj/buildqt/releases/download/Qt_$QT_VERSION/Qt_${QT_VERSION}_x64.7z"
+          curl -fsSL --retry 3 -o openssl.7z https://github.com/throneproj/env_windows_legacy/releases/download/latest/openssl_x64.7z
+          7z x -y qt.7z
+          7z x -y openssl.7z
+          export CMAKE_PREFIX_PATH="$PWD/Qt/lib/cmake"
+          export OPENSSL_ROOT_DIR="$PWD/openssl"
+          mkdir -p build
+          pwsh -NoProfile -File script/check_translations.ps1
+          curl -fsSL --retry 3 -o build/srslist.h https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGRANDPAVPN_TESTS=ON
+          cmake --build build --parallel 3
+          ctest --test-dir build -R '^simple_' --no-tests=error --output-on-failure
+          bash script/deploy_windows.sh
+
+      - name: Save window previews from synthetic tests
+        if: always() && hashFiles('build/panel-checks/**/*.png') != ''
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: GrandpaVpn-UI-${{ github.sha }}
+          path: build/panel-checks/
+
+      - name: Check packaged client and core
+        shell: pwsh
+        run: ./script/check_windows.ps1
+
+      - name: Create ZIP, installer and source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash script/pack_release.sh windows "$INPUT_VERSION"
+          git archive --format=zip --prefix=GrandpaVpn/ --output="deployment/GrandpaVpn-$INPUT_VERSION-source.zip" "$GITHUB_SHA"
+          git -C res/dashboard rev-parse HEAD > deployment/dashboard-commit.txt
+          cp build/srslist.h deployment/srslist.h
+          cd deployment
+          sha256sum "GrandpaVpn-$INPUT_VERSION-source.zip" >> "GrandpaVpn-$INPUT_VERSION-windows-x64-SHA256SUMS.txt"
+
+      - name: Test installation, update and removal on the runner
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./script/test_installer.ps1 -Version $env:INPUT_VERSION
+
+      - name: Upload project source and build inputs
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: GrandpaVpn-${{ env.INPUT_VERSION }}-source-and-checksums
+          path: |
+            deployment/*-source.zip
+            deployment/*-SHA256SUMS.txt
+            deployment/dashboard-commit.txt
+            deployment/srslist.h
+          if-no-files-found: error
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          archive: false
+          path: deployment/GrandpaVpn-${{ env.INPUT_VERSION }}-windows-x64.zip
+          if-no-files-found: error
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          archive: false
+          path: deployment/GrandpaVpn-${{ env.INPUT_VERSION }}-windows-x64-setup.exe
+          if-no-files-found: error
