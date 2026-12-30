@@ -34,6 +34,7 @@ namespace Grandpa {
         void refresh();
         void exitFromTray();
         void setEnglish(bool english);
+        void setDark(bool dark);
         void setAutostart(bool enabled);
         void installUpdate(const QString &installer);
         void showAuth(DialogVpnAuth *dialog);
@@ -74,5 +75,6 @@ namespace Grandpa {
         bool guardFailed_ = false;
         bool background_ = false;
         bool autostart_ = false;
+        bool darkTheme_ = false;
     };
 }

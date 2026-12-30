@@ -6,6 +6,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QProcess>
+#include <QStyleHints>
 #include <QSystemTrayIcon>
 #include <QTranslator>
 #ifdef Q_OS_WIN
@@ -63,12 +64,13 @@ namespace Grandpa {
         connect(this, &Panel::refreshRequested, &controller_, &Controller::refreshSubscription);
         connect(this, &Panel::replacementRequested, &controller_, &Controller::replaceSubscription);
         connect(this, &Panel::languageRequested, this, &Window::setEnglish);
+        connect(this, &Panel::themeRequested, this, &Window::setDark);
         connect(this, &Panel::autostartRequested, this, &Window::setAutostart);
         connect(this, &Panel::managementOpened, &updater_, [this] { updater_.check(false); });
         connect(this, &Panel::updateRequested, &updater_, &Updater::proceed);
         connect(&updater_, &Updater::changed, this, &Window::refresh);
         connect(&updater_, &Updater::ready, this, &Window::installUpdate);
-        refresh();
+        setDark(Configs::SimpleMode::dark());
     }
 
     void Window::present() {
@@ -95,7 +97,7 @@ namespace Grandpa {
                   .subscription = managing() ? controller_.subscriptionInfo() : SubscriptionInfo{},
                   .subscriptionMessage = controller_.subscriptionMessage(), .refreshing = controller_.refreshing(),
                   .english = Configs::dataManager->settingsRepo->language == Configs::SimpleMode::English,
-                  .update = updater_.stage(), .version = updater_.version(), .canInstall = Updater::installed(),
+                  .dark = darkTheme_, .update = updater_.stage(), .version = updater_.version(), .canInstall = Updater::installed(),
                   .autostart = autostart_});
         tray_->setToolTip("GrandpaVpn · " + statusText());
         if (!background_) return;
@@ -109,6 +111,14 @@ namespace Grandpa {
         Configs::dataManager->settingsRepo->language = language;
         // Sends LanguageChange to every window.
         GuiStartup::LoadTranslator();
+        refresh();
+    }
+
+    void Window::setDark(bool dark) {
+        if (darkTheme_ != dark) Configs::SimpleMode::setDark(dark);
+        darkTheme_ = dark;
+        // For what Windows draws: the title bar, menus and scroll bars.
+        qApp->styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         refresh();
     }
 

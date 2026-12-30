@@ -30,6 +30,7 @@ namespace Grandpa {
             QString subscriptionMessage;
             bool refreshing = false;
             bool english = false;
+            bool dark = false;
             Update update = Update::Unknown;
             QString version; // The offered one, or the running one when there is no update.
             bool canInstall = false;
@@ -49,6 +50,7 @@ namespace Grandpa {
         void refreshRequested();
         void replacementRequested(const QString &url);
         void languageRequested(bool english);
+        void themeRequested(bool dark);
         void updateRequested();
         void autostartRequested(bool enabled);
 
@@ -65,6 +67,7 @@ namespace Grandpa {
         void refreshManagement();
         void back();
         void retranslate();
+        void applyTheme();
         void fitHeight();
         State state_;
         QLabel *brand_, *status_, *hint_;
@@ -79,9 +82,9 @@ namespace Grandpa {
         QWidget *management_;
         QLabel *heading_, *details_, *notice_;
         QLineEdit *replacement_;
-        QPushButton *update_, *replace_, *back_, *russian_, *english_, *upgrade_, *autostart_;
+        QPushButton *update_, *replace_, *back_, *russian_, *english_, *upgrade_, *autostart_, *light_, *dark_;
         QLabel *version_;
-        QWidget *languages_;
+        QWidget *languages_, *themes_;
         int page_ = -1;
     };
 }

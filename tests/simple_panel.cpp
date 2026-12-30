@@ -108,6 +108,12 @@ int main(int argc, char **argv) {
         if (!c.enabled) button->click();
         CHECK(toggles == 0 && main.grab().save(folder + c.name + ".png"));
     }
+    for (auto phase : {Phase::Off, Phase::Starting, Phase::Online}) {
+        main.setState({.phase = phase, .configured = true, .dark = true});
+        CHECK(fits(main, button));
+        CHECK(main.grab().save(folder + QString("dark-%1.png").arg(int(phase))));
+    }
+    main.setState({.configured = true});
     // The title gesture and keyboard shortcut must never toggle the VPN.
     auto *brand = main.findChild<QLabel *>("brand");
     auto *details = main.findChild<QLabel *>("subscriptionDetails");
@@ -141,6 +147,11 @@ int main(int argc, char **argv) {
     CHECK(details->text().contains("provider.invalid") && details->text().contains("24"));
     CHECK(details->text().contains("Осталось трафика") && details->text().contains("Действует до"));
     CHECK(main.grab().save(folder + "subscription.png"));
+    account.dark = true;
+    main.setState(account);
+    CHECK(main.grab().save(folder + "dark-subscription.png"));
+    account.dark = false;
+    main.setState(account);
     // The button shows the state that Windows confirmed, not the one that was asked for.
     auto *autostart = main.findChild<QPushButton *>("autostart");
     CHECK(autostart && autostart->isVisible() && autostart->text() == "Включать VPN вместе с Windows: нет");
@@ -221,6 +232,25 @@ int main(int argc, char **argv) {
     CHECK(!fresh.findChild<QPushButton *>("updateSubscription")->isVisible());
     CHECK(!fresh.findChild<QPushButton *>("autostart")->isVisible());
     CHECK(fresh.grab().save(folder + "language.png"));
+    // The theme applies at once, keeps the size and leaves no light background behind.
+    auto *light = fresh.findChild<QPushButton *>("themeLight");
+    auto *dark = fresh.findChild<QPushButton *>("themeDark");
+    CHECK(light && dark && light->isChecked() && dark->text() == "Тёмная тема");
+    int themes = 0;
+    QObject::connect(&fresh, &Panel::themeRequested, [&](bool on) { ++themes; fresh.setState({.dark = on}); });
+    const auto corner = [](Panel &window) { return window.grab().toImage().pixelColor(3, 3).lightness(); };
+    const int lightHeight = fresh.height();
+    CHECK(corner(fresh) > 200);
+    light->click();
+    CHECK(themes == 0);
+    dark->click();
+    QApplication::processEvents();
+    CHECK(themes == 1 && dark->isChecked() && !light->isChecked() && toRussian->isChecked());
+    CHECK(corner(fresh) < 60 && fresh.height() == lightHeight);
+    CHECK(fresh.grab().save(folder + "dark-settings.png"));
+    light->click();
+    QApplication::processEvents();
+    CHECK(themes == 2 && corner(fresh) > 200);
     using Update = Panel::Update;
     for (auto stage : {Update::Unknown, Update::Checking, Update::Current, Update::Downloading}) {
         fresh.setState({.update = stage, .version = "1.0.1", .canInstall = true});

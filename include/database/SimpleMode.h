@@ -24,6 +24,14 @@ namespace Configs::SimpleMode {
         stored.sync();
     }
 
+    inline bool dark() { return ids().value("theme").toString() == QLatin1String("dark"); }
+
+    inline void setDark(bool dark) {
+        auto stored = ids();
+        stored.setValue("theme", dark ? "dark" : "light");
+        stored.sync();
+    }
+
     // Archive restores can reuse numeric IDs for unrelated records.
     inline void afterRestore(bool profiles, bool routes) {
         auto hints = ids();

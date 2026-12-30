@@ -20,6 +20,60 @@
 #include <QVBoxLayout>
 
 namespace Grandpa {
+    // Confirmation dialogs are children of the window and use the same rules.
+    static const char *const styleRules = R"(
+        #GrandpaWindow, QDialog { background: @window; }
+        QLabel { color: @text; font: 18px "Segoe UI"; }
+        QCheckBox { color: @text; }
+        QLabel#brand { font: 600 18px "Segoe UI"; color: @accent; }
+        QLabel#status { font: 600 28px "Segoe UI"; }
+        QLabel#hint { color: @muted; }
+        QLineEdit { background: @field; color: @text; border: 2px solid @outline;
+                    padding: 10px; border-radius: 9px; font: 18px "Segoe UI"; }
+        QLineEdit:focus { border-color: @accent; }
+        QScrollArea { background: transparent; }
+        QDialog QScrollArea > QWidget > QWidget { background: @window; }
+        QPushButton { font: 600 17px "Segoe UI"; min-height: 46px; border-radius: 10px;
+                      border: 2px solid @edge; background: @field; color: @accent; }
+        QDialog QPushButton { min-width: 90px; min-height: 36px; padding: 0 12px; }
+        QPushButton[primary="true"] { background: @primary; color: white; border-color: @primary; }
+        QPushButton:checked { background: @selected; border-color: @accent; }
+        QPushButton#goBack { background: transparent; border-color: transparent; }
+        QPushButton#goBack:focus { border-color: @focus; }
+        QPushButton:focus { border-color: @focus; }
+        QPushButton:pressed { background: @selected; color: @pressed; }
+        QPushButton:disabled { background: @idle; color: @idleText; border-color: @idle; }
+        QLabel#subscriptionDetails { background: @field; border-radius: 12px; padding: 14px; }
+        QLabel#subscriptionNotice, QLabel#version { color: @muted; font-size: 16px; }
+        QLabel#subscriptionHeading { font: 600 24px "Segoe UI"; }
+    )";
+
+    static QString themed(bool dark) {
+        struct Color { const char *name, *light, *dark; };
+        static constexpr Color colors[] = {
+            {"window", "#F7F9FD", "#121C29"},
+            {"text", "#152B44", "#EAF1FA"},
+            {"muted", "#3F546D", "#B4C3D6"},
+            {"accent", "#1851BA", "#9CC2FF"},
+            {"primary", "#1851BA", "#2C66D3"},
+            {"field", "#FFFFFF", "#1D2A3B"},
+            {"outline", "#9BAFC8", "#6D849E"},
+            {"edge", "#CFDDF5", "#3D5270"},
+            {"selected", "#DBE8FF", "#2A4674"},
+            {"pressed", "#163765", "#FFFFFF"},
+            {"focus", "#E69B15", "#FFB938"},
+            {"idle", "#E9EEF6", "#1A2532"},
+            {"idleText", "#596980", "#93A4B8"},
+        };
+        auto result = QString::fromLatin1(styleRules);
+        // The delimiter keeps @idle from matching @idleText.
+        for (const auto &color : colors) {
+            result.replace(QString::fromLatin1("@%1;").arg(QString::fromLatin1(color.name)),
+                           QString::fromLatin1("%1;").arg(QString::fromLatin1(dark ? color.dark : color.light)));
+        }
+        return result;
+    }
+
     class ActionButton final : public QAbstractButton {
     public:
         explicit ActionButton(QWidget *parent) : QAbstractButton(parent) {
@@ -41,6 +95,7 @@ namespace Grandpa {
         }
         bool online = false;
         bool adding = false;
+        bool dark = false;
 
     private:
         bool hitButton(const QPoint &position) const override {
@@ -52,12 +107,12 @@ namespace Grandpa {
             QPainter p(this);
             p.setRenderHint(QPainter::Antialiasing);
             const QColor tone = !isEnabled() ? QColor("#52677C") :
-                                online ? QColor("#007563") : QColor("#1851BA");
+                                online ? QColor(dark ? "#0A7F6C" : "#007563") : QColor(dark ? "#2C66D3" : "#1851BA");
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor(tone.red(), tone.green(), tone.blue(), 22));
+            p.setBrush(QColor(tone.red(), tone.green(), tone.blue(), dark ? 60 : 22));
             p.drawEllipse(rect().adjusted(3, 3, -3, -3));
             if (hasFocus()) {
-                p.setPen(QPen(tone, 2, Qt::DashLine));
+                p.setPen(QPen(dark ? QColor("#FFB938") : tone, 2, Qt::DashLine));
                 p.setBrush(Qt::NoBrush);
                 p.drawEllipse(rect().adjusted(5, 5, -5, -5));
             }
@@ -81,30 +136,7 @@ namespace Grandpa {
     Panel::Panel() {
         setWindowTitle("GrandpaVpn");
         setObjectName("GrandpaWindow");
-        setStyleSheet(R"(
-            #GrandpaWindow { background: #F7F9FD; }
-            QLabel { color: #152B44; font: 18px "Segoe UI"; }
-            QLabel#brand { font: 600 18px "Segoe UI"; color: #1851BA; }
-            QLabel#status { font: 600 28px "Segoe UI"; }
-            QLabel#hint { color: #3F546D; }
-            QLineEdit { background: white; color: #152B44; border: 2px solid #9BAFC8;
-                        padding: 10px; border-radius: 9px; font: 18px "Segoe UI"; }
-            QLineEdit:focus { border-color: #1851BA; }
-            QScrollArea { background: transparent; }
-            #management QPushButton { font: 600 17px "Segoe UI"; min-height: 46px; border-radius: 10px;
-                                      border: 2px solid #CFDDF5; background: white; color: #1851BA; }
-            #management QPushButton[primary="true"] {
-                background: #1851BA; color: white; border-color: #1851BA;
-            }
-            #management QPushButton:checked { background: #DBE8FF; border-color: #1851BA; }
-            #management QPushButton#goBack { background: transparent; border-color: transparent; }
-            #management QPushButton:focus { border-color: #E69B15; }
-            #management QPushButton:pressed { background: #DBE8FF; color: #163765; }
-            #management QPushButton:disabled { background: #E9EEF6; color: #596980; border-color: #E9EEF6; }
-            QLabel#subscriptionDetails { background: white; border-radius: 12px; padding: 14px; }
-            QLabel#subscriptionNotice, QLabel#version { color: #3F546D; font-size: 16px; }
-            QLabel#subscriptionHeading { font: 600 24px "Segoe UI"; }
-        )");
+        applyTheme();
         auto *column = new QVBoxLayout(this);
         column->setContentsMargins(26, 22, 26, 24);
         column->setSpacing(12);
@@ -212,26 +244,41 @@ namespace Grandpa {
         replace_ = button("replaceSubscription");
         autostart_ = button("autostart");
         connect(autostart_, &QPushButton::clicked, this, [this] { emit autostartRequested(!state_.autostart); });
-        languages_ = new QWidget(management_);
-        auto *row = new QHBoxLayout(languages_);
-        row->setContentsMargins(0, 0, 0, 0);
-        row->setSpacing(12);
-        const auto language = [this, row](const QString &name, const QString &text, bool english) {
-            auto *item = new QPushButton(text, languages_);
+        // Two buttons side by side, one of them selected.
+        const auto pair = [this, box] {
+            auto *item = new QWidget(management_);
+            auto *row = new QHBoxLayout(item);
+            row->setContentsMargins(0, 0, 0, 0);
+            row->setSpacing(12);
+            box->addWidget(item);
+            return item;
+        };
+        const auto choice = [](QWidget *parent, const QString &name, const QString &text = {}) {
+            auto *item = new QPushButton(text, parent);
             item->setObjectName(name);
             item->setCursor(Qt::PointingHandCursor);
             item->setCheckable(true);
             item->setAutoExclusive(true);
-            row->addWidget(item, 1);
-            connect(item, &QPushButton::clicked, this, [this, english] {
-                if (state_.english != english) emit languageRequested(english);
-            });
+            static_cast<QHBoxLayout *>(parent->layout())->addWidget(item, 1);
             return item;
         };
+        themes_ = pair();
+        light_ = choice(themes_, "themeLight");
+        dark_ = choice(themes_, "themeDark");
+        languages_ = pair();
         // Each language is named in itself, so it can be found from the other one.
-        russian_ = language("languageRussian", QStringLiteral("Русский"), false);
-        english_ = language("languageEnglish", QStringLiteral("English"), true);
-        box->addWidget(languages_);
+        russian_ = choice(languages_, "languageRussian", QStringLiteral("Русский"));
+        english_ = choice(languages_, "languageEnglish", QStringLiteral("English"));
+        for (auto *item : {light_, dark_}) {
+            connect(item, &QPushButton::clicked, this, [this, dark = item == dark_] {
+                if (state_.dark != dark) emit themeRequested(dark);
+            });
+        }
+        for (auto *item : {russian_, english_}) {
+            connect(item, &QPushButton::clicked, this, [this, english = item == english_] {
+                if (state_.english != english) emit languageRequested(english);
+            });
+        }
         version_ = label("version");
         upgrade_ = button("updateApp");
         connect(upgrade_, &QPushButton::clicked, this, &Panel::updateRequested);
@@ -310,12 +357,13 @@ namespace Grandpa {
                 lines << tr("Traffic left: %1").arg(QLocale().formattedDataSize(info.remaining, 1, QLocale::DataSizeSIFormat));
         }
         details_->setText(lines.join('\n'));
-        // Before the first subscription there is only the language to choose.
+        // Before the first subscription only the look and the language can be chosen.
         details_->setVisible(state_.configured);
         update_->setVisible(state_.configured);
         replace_->setVisible(state_.configured);
         autostart_->setVisible(state_.configured && !editing_);
         autostart_->setText(state_.autostart ? tr("Turn VPN on with Windows: yes") : tr("Turn VPN on with Windows: no"));
+        themes_->setVisible(!editing_);
         languages_->setVisible(!editing_);
         QString version, upgrade;
         switch (state_.update) {
@@ -348,6 +396,7 @@ namespace Grandpa {
         upgrade_->setText(upgrade);
         upgrade_->setVisible(!editing_ && !upgrade.isEmpty());
         (state_.english ? english_ : russian_)->setChecked(true);
+        (state_.dark ? dark_ : light_)->setChecked(true);
         QString notice = state_.subscriptionMessage;
         if (editing_) notice = tr("We will switch only if a new server responds.");
         else if (!offline && !busy) {
@@ -378,7 +427,13 @@ namespace Grandpa {
         link_->setAccessibleName(tr("Subscription link"));
         replacement_->setPlaceholderText(tr("New subscription link"));
         replacement_->setAccessibleName(tr("New subscription link"));
+        light_->setText(tr("Light theme"));
+        dark_->setText(tr("Dark theme"));
         for (auto *item : {russian_, english_}) item->setAccessibleDescription(tr("Interface language"));
+    }
+
+    void Panel::applyTheme() {
+        setStyleSheet(themed(state_.dark));
     }
 
     void Panel::changeEvent(QEvent *event) {
@@ -479,6 +534,7 @@ namespace Grandpa {
         refreshManagement();
         link_->setEnabled(enabled);
         action_->adding = setup;
+        action_->dark = state_.dark;
         action_->online = phase == Phase::Online;
         action_->setText(action);
         action_->setFont(action_->labelFont());
@@ -489,7 +545,9 @@ namespace Grandpa {
     }
 
     void Panel::setState(const State &state) {
+        const bool repaint = state_.dark != state.dark;
         state_ = state;
+        if (repaint) applyTheme();
         refresh();
     }
 

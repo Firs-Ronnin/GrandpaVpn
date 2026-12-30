@@ -19915,6 +19915,14 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>Grandpa::Panel</name>
     <message>
+        <source>Light theme</source>
+        <translation>Светлая тема</translation>
+    </message>
+    <message>
+        <source>Dark theme</source>
+        <translation>Тёмная тема</translation>
+    </message>
+    <message>
         <source>Turn VPN on with Windows: yes</source>
         <translation>Включать VPN вместе с Windows: да</translation>
     </message>

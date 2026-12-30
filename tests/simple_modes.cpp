@@ -70,6 +70,13 @@ int main(int argc, char **argv) {
     setLanguage(Russian);
     CHECK(language() == Russian && language(QDir(dir.filePath("missing"))) == Russian);
 
+    CHECK(!dark());
+    setDark(true);
+    afterRestore(true, true);
+    CHECK(dark() && language() == Russian);
+    setDark(false);
+    CHECK(!dark());
+
     namespace Release = Grandpa::Release;
     const auto plain = Release::tag(R"({"id":1,"tag_name":"1.0.1"})");
     const auto prefixed = Release::tag(R"({"tag_name":"v2.10.0"})");
