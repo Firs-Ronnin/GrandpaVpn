@@ -2,6 +2,10 @@ name: GrandpaVpn Windows x64
 on:
   workflow_dispatch:
     inputs:
+      tag:
+        description: Optional release tag to build (e.g. 0.2.0 or v0.2.0)
+        type: string
+        required: false
       compiler_cache:
         description: Reuse compiled C and C++ objects with sccache
         type: boolean
@@ -15,7 +19,6 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 90
     env:
-      INPUT_VERSION: "0.1.0"
       QT_VERSION: "6.12.1_legacy"
       PROTOC_VERSION: "36.2"
       GOTOOLCHAIN: local
@@ -24,7 +27,46 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Resolve Windows version from Git tags
+        shell: pwsh
+        env:
+          BUILD_TAG: ${{ inputs.tag }}
+        run: |
+          $pattern = '^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          $sha = git rev-parse --verify HEAD
+          if ($LASTEXITCODE) { throw 'Cannot determine the checked-out commit' }
+          $tag = $env:BUILD_TAG
+          if (!$tag -and $env:GITHUB_REF_TYPE -eq 'tag') { $tag = $env:GITHUB_REF_NAME }
+          $exact = @(git tag --points-at HEAD)
+          if ($LASTEXITCODE) { throw 'Cannot list tags on the checked-out commit' }
+          if ($tag) {
+            if ($tag -notmatch $pattern -or $exact -cnotcontains $tag) {
+              throw 'Expected a tag X.Y.Z or vX.Y.Z pointing to the checked-out commit'
+            }
+            $version = $tag -replace '^v', ''
+          } else {
+            $versions = @($exact -match $pattern -replace '^v', '' | Sort-Object { [version]$_ } -Descending -Unique)
+            if ($versions.Count -gt 1) { throw 'Multiple version tags on this commit. Select one in the tag input.' }
+            if ($versions.Count) {
+              $version = $versions[0]
+            } else {
+              $merged = @(git tag --merged HEAD)
+              if ($LASTEXITCODE) { throw 'Cannot list reachable tags' }
+              $base = $merged -match $pattern -replace '^v', '' | Sort-Object { [version]$_ } -Descending | Select-Object -First 1
+              if (!$base) { $base = '0.0.0' }
+              $version = "$base-dev.$($sha.Substring(0, 8))"
+            }
+          }
+          foreach ($part in ($version.Split('-')[0].Split('.'))) {
+            if ([int]$part -gt 65535) { throw 'Windows version components must not exceed 65535' }
+          }
+          "INPUT_VERSION=$version" >> $env:GITHUB_ENV
+          "BUILD_SHA=$sha" >> $env:GITHUB_ENV
+          Write-Host "Building GrandpaVpn $version from $sha"
 
       - name: Fetch dashboard for the advanced interface
         uses: actions/checkout@v7.0.1
@@ -120,7 +162,7 @@ jobs:
           } else {
             Write-Host 'Building without compiler cache'
           }
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGRANDPAVPN_TESTS=ON @launchers
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGRANDPAVPN_TESTS=ON "-DINPUT_VERSION=$env:INPUT_VERSION" @launchers
 
       - name: Build Qt client
         shell: pwsh
@@ -156,7 +198,7 @@ jobs:
         if: always() && hashFiles('build/panel-checks/**/*.png') != ''
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: GrandpaVpn-UI-${{ github.sha }}
+          name: GrandpaVpn-UI-${{ env.BUILD_SHA }}
           path: build/panel-checks/
 
       - name: Check packaged client and core
@@ -168,11 +210,28 @@ jobs:
         run: |
           set -euo pipefail
           bash script/pack_release.sh windows "$INPUT_VERSION"
-          git archive --format=zip --prefix=GrandpaVpn/ --output="deployment/GrandpaVpn-$INPUT_VERSION-source.zip" "$GITHUB_SHA"
+          git archive --format=zip --prefix=GrandpaVpn/ --output="deployment/GrandpaVpn-$INPUT_VERSION-source.zip" "$BUILD_SHA"
           git -C res/dashboard rev-parse HEAD > deployment/dashboard-commit.txt
           cp build/srslist.h deployment/srslist.h
           cd deployment
           sha256sum "GrandpaVpn-$INPUT_VERSION-source.zip" >> "GrandpaVpn-$INPUT_VERSION-windows-x64-SHA256SUMS.txt"
+
+      - name: Check client and installer versions
+        shell: pwsh
+        run: |
+          $version = $env:INPUT_VERSION
+          $expected = [version]($version.Split('-')[0] + '.0')
+          $client = Get-Item -LiteralPath 'deployment/windows-amd64/GrandpaVpn.exe'
+          $setup = Get-Item -LiteralPath "deployment/GrandpaVpn-$version-windows-x64-setup.exe"
+          foreach ($file in $client, $setup) {
+            if ($file.VersionInfo.FileVersionRaw -ne $expected) {
+              throw "Wrong Windows version on $($file.Name). Expected $expected, got $($file.VersionInfo.FileVersionRaw)"
+            }
+          }
+          if ($setup.VersionInfo.ProductVersion.Trim() -cne $version -or
+              (Get-Content build/NkrVersion.h) -cnotcontains "#define NKR_VERSION `"$version`"") {
+            throw "Client or installer version does not match $version"
+          }
 
       - name: Test installation, update and removal on the runner
         shell: pwsh

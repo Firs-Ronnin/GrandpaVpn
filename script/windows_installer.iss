@@ -4,13 +4,16 @@
 #ifndef PackageDir
   #define PackageDir "deployment\windows-amd64"
 #endif
+#ifndef NumericVersion
+  #define NumericVersion AppVersion
+#endif
 
 [Setup]
 AppId={{BA12C185-3DA1-47C4-B67A-C510B8C67D0D}
 AppName=GrandpaVpn
 AppVersion={#AppVersion}
 AppPublisher=GrandpaVpn
-VersionInfoVersion={#AppVersion}.0
+VersionInfoVersion={#NumericVersion}.0
 VersionInfoProductName=GrandpaVpn
 VersionInfoDescription=GrandpaVpn Setup
 SourceDir=..
