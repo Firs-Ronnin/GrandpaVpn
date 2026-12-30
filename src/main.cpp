@@ -10,7 +10,6 @@
 #include <QUrl>
 #include <QTranslator>
 #include <QMessageBox>
-#include <QScopeGuard>
 #include <QLocalSocket>
 #include <QLocalServer>
 #include <QThread>
@@ -39,6 +38,7 @@
 
 #ifdef Q_OS_WIN
 #include "include/sys/CoreElevation.hpp"
+#include "include/sys/windows/InstallSession.h"
 #include "include/sys/windows/MiniDump.h"
 #include "include/sys/windows/eventHandler.h"
 #include "include/sys/windows/WinVersion.h"
@@ -72,10 +72,6 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_WIN
     // The elevated grant helper: no logging, settings or UI.
     if (Sys::CoreElevation::IsHelperInvocation(argc, argv)) return Sys::CoreElevation::RunHelper(argc, argv);
-    // Inno Setup checks this marker for updates and removal. DataDirLock still
-    // controls single-instance hand-off, including independent data directories.
-    const HANDLE installMarker = CreateMutexW(nullptr, FALSE, L"Local\\GrandpaVpn-BA12C185-3DA1-47C4-B67A-C510B8C67D0D");
-    const auto releaseMarker = qScopeGuard([installMarker] { if (installMarker) CloseHandle(installMarker); });
 #endif
     Logging::InstallQtMessageHandler();
 
@@ -114,6 +110,10 @@ int main(int argc, char* argv[]) {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication::setQuitOnLastWindowClosed(false);
     QApplication a(argc, argv);
+#ifdef Q_OS_WIN
+    Sys::InstallSession installation;
+    if (installation.uninstalling()) return 0;
+#endif
 
     Engine::Bootstrap::SetSoftwareNames();
 
@@ -237,6 +237,8 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_UNIX
     // Only right before exec(): a nested loop ahead of it would consume the signal while quit() is still a no-op.
     Engine::Bootstrap::ArmTerminationHandlers([] { signal_handler(0); });
+#elif defined(Q_OS_WIN)
+    installation.watch([] { Engine::host()->requestExit(Engine::ExitReason::None); });
 #endif
     return QApplication::exec();
 }

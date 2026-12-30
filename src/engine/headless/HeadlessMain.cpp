@@ -40,6 +40,7 @@
 #ifdef Q_OS_WIN
 #include <QProcess>
 
+#include "include/sys/windows/InstallSession.h"
 #include "include/sys/windows/MiniDump.h"
 #endif
 #ifdef Q_OS_UNIX
@@ -331,6 +332,10 @@ namespace Engine {
         // Declared first so it is released last; the exec restart releases it explicitly.
         DataDirLock lock;
         auto app = std::make_unique<QCoreApplication>(argc, argv);
+#ifdef Q_OS_WIN
+        Sys::InstallSession installation;
+        if (installation.uninstalling()) return ExitCode::Ok;
+#endif
         QCoreApplication::setApplicationName("GrandpaVpn");
         QCoreApplication::setApplicationVersion(NKR_VERSION);
         // Now: the cached value survives an in-place upgrade and the working directory moving to <config>.
@@ -583,6 +588,7 @@ namespace Engine {
         Bootstrap::ArmSignalHandlers([rt = runtime.get()](int signum) { rt->onSignal(signum); });
 #elif defined(Q_OS_WIN)
         Sys::ServiceManager::ArmStopHandler();
+        installation.watch([engine] { engine->requestExit(ExitReason::None); });
 #endif
         earlyExit.disarm();
         // From here SupervisorLink ends the inherited reload: its READY, or abandonReload below.

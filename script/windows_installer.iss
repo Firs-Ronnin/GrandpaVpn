@@ -7,6 +7,7 @@
 #ifndef NumericVersion
   #define NumericVersion AppVersion
 #endif
+#define AppMarker "Local\GrandpaVpn-BA12C185-3DA1-47C4-B67A-C510B8C67D0D"
 
 [Setup]
 AppId={{BA12C185-3DA1-47C4-B67A-C510B8C67D0D}
@@ -29,8 +30,8 @@ DisableProgramGroupPage=yes
 UsePreviousLanguage=no
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
-; Match src/main.cpp. Never kill a running tunnel to replace its binaries.
-AppMutex=Local\GrandpaVpn-BA12C185-3DA1-47C4-B67A-C510B8C67D0D
+; Match include/sys/windows/InstallSession.h. Never kill a running tunnel.
+AppMutex={#AppMarker}
 SetupMutex=Local\GrandpaVpn-Setup-BA12C185-3DA1-47C4-B67A-C510B8C67D0D
 CloseApplications=no
 RestartApplications=no
@@ -43,7 +44,7 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
 SetupAppRunningError=%1 уже работает. Выберите «Выход» в меню значка рядом с часами и нажмите «ОК».%n%nЧтобы прервать установку, нажмите «Отмена».
-UninstallAppRunningError=%1 уже работает. Выберите «Выход» в меню значка рядом с часами и нажмите «ОК».%n%nЧтобы прервать удаление, нажмите «Отмена».
+UninstallAppRunningError=%1 не удалось закрыть автоматически. Выберите «Выход» в меню значка рядом с часами и нажмите «ОК».%n%nЧтобы прервать удаление, нажмите «Отмена».
 
 [Files]
 Source: "{#PackageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
@@ -59,6 +60,50 @@ Root: HKCU; Subkey: "Software\GrandpaVpn"; ValueType: string; ValueName: "Instal
 Filename: "{app}\GrandpaVpn.exe"; Description: "Открыть GrandpaVpn"; Flags: postinstall nowait skipifsilent
 
 [Code]
+const
+  UninstallEvent = 'Local\GrandpaVpn-Uninstall-BA12C185-3DA1-47C4-B67A-C510B8C67D0D';
+var
+  StopEvent: THandle;
+
+function CreateEvent(Attributes: THandle; ManualReset, InitialState: BOOL; Name: String): THandle;
+  external 'CreateEventW@kernel32.dll stdcall';
+function SetEvent(Event: THandle): BOOL;
+  external 'SetEvent@kernel32.dll stdcall';
+function ResetEvent(Event: THandle): BOOL;
+  external 'ResetEvent@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+procedure CloseInstalledClients;
+var
+  Attempt: Integer;
+begin
+  { Keep the manual-reset event signalled until uninstall ends, including during task cleanup. }
+  StopEvent := CreateEvent(0, True, False, UninstallEvent);
+  if StopEvent = 0 then begin
+    Log('Could not open the GrandpaVpn uninstall event');
+    Exit;
+  end;
+  if not SetEvent(StopEvent) then begin
+    Log('Could not signal the GrandpaVpn uninstall event');
+    Exit;
+  end;
+  for Attempt := 1 to 300 do begin
+    if not CheckForMutexes('{#AppMarker}') then Exit;
+    Sleep(100);
+  end;
+  { Inno's AppMutex check now offers retry/cancel if a client is still busy. }
+end;
+
+procedure DeinitializeUninstall;
+begin
+  if StopEvent <> 0 then begin
+    { A client may still hold the event after the user cancels a busy uninstall. }
+    ResetEvent(StopEvent);
+    CloseHandle(StopEvent);
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Dir, Previous: String;
@@ -108,6 +153,10 @@ procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Code: Integer;
 begin
+  if Step = usAppMutexCheck then begin
+    CloseInstalledClients;
+    Exit;
+  end;
   if Step <> usUninstall then Exit;
   { Run after confirmation but before removing any files. Keep the helper for a retry on failure. }
   if not Exec(ExpandConstant('{app}\GrandpaVpn.exe'), '--elevated-helper uninstall',

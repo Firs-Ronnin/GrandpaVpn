@@ -84,7 +84,30 @@ $otherKey = 'HKCU:\Software\Classes\grandpavpn\shell\open\command'
 $otherCommand = '"' + (Join-Path $scratch 'Portable/GrandpaVpn.exe') + '" --advanced "%1"'
 New-Item -Path $otherKey -Force | Out-Null
 Set-Item -LiteralPath $otherKey -Value $otherCommand
+
+# Independent data directories exercise the broadcast without opening the test database or starting a VPN.
+$clients = foreach ($mode in 'simple', 'headless') {
+    $folder = Join-Path $scratch $mode
+    $options = if ($mode -eq 'simple') { '-appdata' } else { '--headless --no-resume --api-listen off --data-dir' }
+    $client = Start-Process -FilePath (Join-Path $install 'GrandpaVpn.exe') -WindowStyle Hidden -PassThru `
+        -ArgumentList "$options `"$folder`""
+    $running = Join-Path $folder 'config/logs/running.marker'
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (!(Test-Path -LiteralPath $running)) {
+        if ($client.HasExited -or $timer.Elapsed.TotalSeconds -gt 30) { throw "$mode client failed to start" }
+        Start-Sleep -Milliseconds 100
+    }
+    [pscustomobject]@{ Mode = $mode; Process = $client; Marker = $running }
+}
+foreach ($entry in $clients) {
+    if ($entry.Process.HasExited) { throw "$($entry.Mode) client exited before uninstall" }
+}
 Invoke-SetupCheck $uninstaller 'uninstall'
+foreach ($entry in $clients) {
+    if (!$entry.Process.WaitForExit(5000) -or $entry.Process.ExitCode -ne 0 -or (Test-Path -LiteralPath $entry.Marker)) {
+        throw "$($entry.Mode) client did not shut down cleanly"
+    }
+}
 Assert-SettingsPreserved
 if ((Get-Item -LiteralPath $otherKey).GetValue('') -ne $otherCommand) {
     throw 'Another copy lost its link association'
@@ -94,4 +117,4 @@ foreach ($path in $desktop, $uninstaller, (Join-Path $install 'GrandpaVpn.exe'),
 }
 if ((Get-ItemProperty -LiteralPath $registry -ErrorAction SilentlyContinue).InstallPath) { throw 'Stale installation path' }
 if (Get-ScheduledTask | Where-Object TaskName -Match '^GrandpaVpn (AutoRun|Core) ') { throw 'Unexpected scheduled task' }
-Write-Output 'ZIP, clean install, busy check, update, user data and removal passed'
+Write-Output 'ZIP, clean install, busy check, update, user data and removal with two running clients passed'
