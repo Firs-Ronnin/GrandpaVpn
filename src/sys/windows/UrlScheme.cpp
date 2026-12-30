@@ -6,12 +6,14 @@
 #include <QSettings>
 #include "include/global/Configs.hpp"
 #include "include/sys/windows/guihelper.h"
+#include "include/sys/windows/RegistryRead.h"
 
 #include <shlobj.h>
 
 // In QSettings NativeFormat the value name "Default" is a key's unnamed (Default) value, and '/' separates subkeys.
 
-static const QString kClasses = "HKEY_CURRENT_USER\\Software\\Classes";
+static const QString kUserRoot = "HKEY_CURRENT_USER\\";
+static const QString kClasses = kUserRoot + "Software\\Classes";
 static const QString kProgId = "GrandpaVpn.Config";
 
 static const QStringList kConfigExtensions = {".json", ".conf", ".yaml", ".yml"};
@@ -38,8 +40,8 @@ static QStringList commandKeys(Association a) {
 // The installer records its folder under HKCU or HKLM, depending on the install mode; a zip copy has no entry pointing at itself.
 bool UrlScheme_AutoRegisterByDefault() {
     const QString appDir = QDir(QApplication::applicationDirPath()).canonicalPath();
-    for (const QString &root : {QStringLiteral("HKEY_CURRENT_USER"), QStringLiteral("HKEY_LOCAL_MACHINE")}) {
-        const QString installPath = QSettings(root + "\\Software\\GrandpaVpn", QSettings::NativeFormat).value("InstallPath").toString();
+    for (const HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
+        const QString installPath = QString::fromStdWString(Sys::readRegistryString(root, L"Software\\GrandpaVpn", L"InstallPath"));
         if (!installPath.isEmpty() && QDir(installPath).canonicalPath().compare(appDir, Qt::CaseInsensitive) == 0) return true;
     }
     return false;
@@ -52,8 +54,8 @@ QString UrlScheme_DesiredState(Association a) {
 bool UrlScheme_IsCurrent(Association a) {
     const QString command = openCommand();
     for (const QString &key : commandKeys(a)) {
-        QSettings s(key, QSettings::NativeFormat);
-        if (s.value("shell/open/command/Default").toString() != command) return false;
+        const QString path = key.mid(kUserRoot.size()) + "\\shell\\open\\command";
+        if (QString::fromStdWString(Sys::readRegistryString(HKEY_CURRENT_USER, path.toStdWString(), nullptr)) != command) return false;
     }
     return true;
 }

@@ -2,9 +2,9 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QSettings>
 #include <QWinEventNotifier>
 #include <windows.h>
+#include "include/sys/windows/RegistryRead.h"
 
 namespace Sys {
     // One marker per installation, independent of the client's data directory.
@@ -17,8 +17,7 @@ namespace Sys {
 
     public:
         InstallSession() {
-            const QSettings settings(QStringLiteral("HKEY_CURRENT_USER\\Software\\GrandpaVpn"), QSettings::NativeFormat);
-            const auto path = settings.value(QStringLiteral("InstallPath")).toString();
+            const auto path = QString::fromStdWString(readRegistryString(HKEY_CURRENT_USER, L"Software\\GrandpaVpn", L"InstallPath"));
             if (path.isEmpty() || QDir(path) != QDir(QCoreApplication::applicationDirPath())) return;
 
             marker_ = CreateMutexW(nullptr, FALSE, L"Local\\GrandpaVpn-BA12C185-3DA1-47C4-B67A-C510B8C67D0D");
