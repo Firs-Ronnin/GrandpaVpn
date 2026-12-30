@@ -1,5 +1,9 @@
 name: GrandpaVpn Windows x64
 on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[vV][0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
     inputs:
       tag:
@@ -16,8 +20,12 @@ permissions:
 
 jobs:
   windows:
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
     runs-on: windows-2022
     timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
     env:
       QT_VERSION: "6.12.1_legacy"
       PROTOC_VERSION: "36.2"
@@ -32,6 +40,7 @@ jobs:
           persist-credentials: false
 
       - name: Resolve Windows version from Git tags
+        id: version
         shell: pwsh
         env:
           BUILD_TAG: ${{ inputs.tag }}
@@ -66,6 +75,8 @@ jobs:
           }
           "INPUT_VERSION=$version" >> $env:GITHUB_ENV
           "BUILD_SHA=$sha" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "commit=$sha" >> $env:GITHUB_OUTPUT
           Write-Host "Building GrandpaVpn $version from $sha"
 
       - name: Fetch dashboard for the advanced interface
@@ -143,7 +154,7 @@ jobs:
 
       - name: Set up compiler cache
         id: sccache
-        if: inputs.compiler_cache
+        if: github.event_name == 'push' || inputs.compiler_cache
         continue-on-error: true
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
@@ -262,3 +273,66 @@ jobs:
           archive: false
           path: deployment/GrandpaVpn-${{ env.INPUT_VERSION }}-windows-x64-setup.exe
           if-no-files-found: error
+
+  draft_release:
+    name: Prepare draft release
+    needs: windows
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: draft-release-${{ github.ref }}
+    env:
+      VERSION: ${{ needs.windows.outputs.version }}
+      BUILD_SHA: ${{ needs.windows.outputs.commit }}
+    steps:
+      # Use the tested binaries from this run. Keep the portable ZIP intact.
+      - name: Download installer and portable ZIP
+        uses: actions/download-artifact@v8
+        with:
+          pattern: GrandpaVpn-${{ needs.windows.outputs.version }}-windows-x64*
+          merge-multiple: true
+          skip-decompress: true
+          path: release
+
+      - name: Download source snapshot and checksums
+        uses: actions/download-artifact@v8
+        with:
+          name: GrandpaVpn-${{ needs.windows.outputs.version }}-source-and-checksums
+          path: release
+
+      - name: Verify release files and create an unpublished draft
+        shell: pwsh
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $repo = $env:GITHUB_REPOSITORY
+          if (($tag -replace '^v', '') -cne $env:VERSION) { throw 'Tag and build version differ' }
+          $base = "GrandpaVpn-$env:VERSION-windows-x64"
+          $files = @("$base-setup.exe", "$base.zip", "GrandpaVpn-$env:VERSION-source.zip")
+          $sums = "$base-SHA256SUMS.txt"
+          $lines = @(Get-Content -LiteralPath $sums)
+          if ($lines.Count -ne $files.Count) { throw 'Unexpected checksum manifest' }
+          foreach ($file in $files) {
+            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+            if ($lines -notcontains "$hash  $file" -and $lines -notcontains "$hash *$file") {
+              throw "SHA-256 mismatch for $file"
+            }
+          }
+
+          # Include drafts in the lookup. Never overwrite assets or publish on a rerun.
+          $existing = @(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name')
+          if ($LASTEXITCODE) { throw 'Could not list releases' }
+          if ($existing -ccontains $tag) {
+            Write-Host "::notice::A release or draft already exists for $tag. Left unchanged."
+            return
+          }
+          $commit = gh api "repos/$repo/commits/tags/$tag" --jq '.sha'
+          if ($LASTEXITCODE -or $commit -cne $env:BUILD_SHA) { throw 'Tag was deleted or moved during the build' }
+          $url = gh release create $tag --repo $repo --verify-tag --draft --generate-notes `
+            --title "GrandpaVpn $env:VERSION" @files $sums
+          if ($LASTEXITCODE) { throw 'Could not prepare release draft' }
+          "[Review draft for $tag]($url)" >> $env:GITHUB_STEP_SUMMARY
