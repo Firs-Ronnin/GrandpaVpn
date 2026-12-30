@@ -8,6 +8,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QShortcut>
 #include <QTimer>
 #include <QTranslator>
 #include <cstdio>
@@ -103,6 +106,77 @@ int main(int argc, char **argv) {
         if (!c.enabled) button->click();
         CHECK(toggles == 0 && main.grab().save(folder + c.name + ".png"));
     }
+    // The title gesture and keyboard shortcut must never toggle the VPN.
+    auto *brand = main.findChild<QLabel *>("brand");
+    auto *details = main.findChild<QLabel *>("subscriptionDetails");
+    auto *update = main.findChild<QPushButton *>("updateSubscription");
+    auto *replace = main.findChild<QPushButton *>("replaceSubscription");
+    auto *back = main.findChild<QPushButton *>("goBack");
+    auto *candidate = main.findChild<QLineEdit *>("replacementLink");
+    CHECK(brand && details && update && replace && back && candidate);
+    CHECK(!candidate->isVisible() && candidate->echoMode() == QLineEdit::Password);
+    int updates = 0, replacements = 0, closed = 0;
+    QObject::connect(&main, &Panel::refreshRequested, [&] { ++updates; });
+    QObject::connect(&main, &Panel::replacementRequested, [&](const QString &url) { ++replacements; submitted = url; });
+    QObject::connect(&main, &Panel::managementClosed, [&] { ++closed; });
+    auto tap = [&] {
+        const auto center = brand->rect().center();
+        QMouseEvent release(QEvent::MouseButtonRelease, center, brand->mapToGlobal(center),
+                            Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(brand, &release);
+    };
+    Panel::State account{.configured = true, .subscription = {"provider.invalid", 24, 1782300000, 1893500000, 12500000000LL}};
+    main.setState(account);
+    tap();
+    tap();
+    CHECK(!main.managing() && button->isVisible());
+    tap();
+    QApplication::processEvents();
+    CHECK(main.managing() && !button->isVisible() && update->isVisible() && replace->isEnabled());
+    CHECK(details->text().contains("provider.invalid") && details->text().contains("24"));
+    CHECK(details->text().contains("Осталось трафика") && details->text().contains("Действует до"));
+    CHECK(main.grab().save(folder + "subscription.png"));
+    update->click();
+    CHECK(updates == 1);
+    account.refreshing = true;
+    main.setState(account);
+    CHECK(!update->isEnabled() && !replace->isEnabled());
+    account.refreshing = false;
+    account.subscription.remaining = -1;
+    account.subscription.expires = 0;
+    main.setState(account);
+    CHECK(!details->text().contains("Осталось трафика") && !details->text().contains("Действует до"));
+    replace->click();
+    CHECK(candidate->isVisible() && update->text() == "Вставить ссылку" && !replace->isEnabled());
+    replace->click();
+    CHECK(replacements == 0);
+    candidate->setText("https://provider.invalid/private-token");
+    CHECK(replace->text() == "Проверить и сменить");
+    CHECK(main.grab().save(folder + "replacement.png"));
+    back->click();
+    CHECK(main.managing() && candidate->text().isEmpty() && replacements == 0);
+    replace->click();
+    candidate->setText("https://example.invalid/private-token");
+    replace->click();
+    CHECK(replacements == 1 && submitted == "https://example.invalid/private-token");
+    CHECK(candidate->text().isEmpty() && !candidate->isVisible());
+    for (auto *label : main.findChildren<QLabel *>()) CHECK(!label->text().contains("private-token"));
+    account.importing = true;
+    main.setState(account);
+    CHECK(!replace->isEnabled() && !update->isEnabled() && back->text() == "Отмена");
+    back->click();
+    CHECK(closed == 1 && !main.managing() && button->isVisible() && toggles == 0);
+    auto *shortcut = main.findChild<QShortcut *>(QString(), Qt::FindDirectChildrenOnly);
+    CHECK(shortcut && shortcut->key() == QKeySequence("Ctrl+Shift+S"));
+    main.setState({.phase = Phase::Online, .configured = true, .subscription = account.subscription});
+    shortcut->activated();
+    CHECK(main.managing() && update->isEnabled() && !replace->isEnabled());
+    back->click();
+    CHECK(!main.managing() && toggles == 0 && closed == 2);
+    main.setState({.phase = Phase::Starting, .configured = true});
+    shortcut->activated();
+    CHECK(!main.managing());
+
     CHECK(extended.load(QString::fromLocal8Bit(argv[2])) && app.installTranslator(&extended));
     main.resize(360, 590);
     for (auto phase : {Phase::Off, Phase::Online}) {

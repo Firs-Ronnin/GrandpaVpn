@@ -23,8 +23,14 @@ namespace Grandpa {
         bool granting() const { return granting_; }
         bool waitingForNetwork() const { return recovery_.issue() == Recovery::Issue::Offline; }
         QString message() const { return message_; }
+        SubscriptionInfo subscriptionInfo() const { return setup_.info(); }
+        QString subscriptionMessage() const { return subscriptionMessage_; }
+        bool refreshing() const { return refreshing_; }
 
         void addSubscription(const QString &url);
+        void refreshSubscription();
+        void replaceSubscription(const QString &url);
+        void leaveSubscriptions();
         void toggle();
         void requestGrant();
         void networkChanged();
@@ -34,6 +40,8 @@ namespace Grandpa {
         void changed();
 
     private:
+        void probeSubscription(quint64 attempt, int gid, const QList<int> &remaining);
+        void finishReplacement(quint64 attempt, int gid, bool passed);
         void prepare();
         void downloadAssets(Session::Serial serial, int profile, const QString &error);
         void checkDownload();
@@ -56,6 +64,10 @@ namespace Grandpa {
         qint64 speedEpoch_ = 0;
         bool speedRequested_ = false;
         QString message_;
+        QString subscriptionMessage_;
+        quint64 replacement_ = 0;
+        bool refreshing_ = false;
+        bool triedProbeAssets_ = false;
         bool configured_ = false;
         bool importing_ = false;
         bool granting_ = false;

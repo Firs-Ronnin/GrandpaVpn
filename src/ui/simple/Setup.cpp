@@ -2,6 +2,7 @@
 
 #include <QPointer>
 
+#include "include/configs/AutoSelectorPlan.h"
 #include "include/configs/RuleSetMirror.h"
 #include "include/database/GroupsRepo.h"
 #include "include/database/ProfilesRepo.h"
@@ -11,9 +12,21 @@
 #include "include/engine/services/ProfileService.h"
 #include "include/engine/services/RouteService.h"
 #include "include/global/RunningProfiles.hpp"
+#include "include/global/Utils.hpp"
 
 namespace Grandpa {
     using Configs::SimpleMode::selectorSettings;
+
+    static auto newSelector(int gid) {
+        auto profile = Configs::ProfilesRepo::NewProfile("autoselector");
+        if (auto *selector = profile->AutoSelector()) {
+            selector->name = QStringLiteral("GrandpaVpn");
+            selector->gids = {gid};
+            selector->passive = true;
+            selector->interruptOnSwitch = false;
+        }
+        return profile;
+    }
 
     Setup::Setup() : ids_(Configs::SimpleMode::ids()) {}
 
@@ -33,44 +46,93 @@ namespace Grandpa {
         return count == 1 && chosen < 0 ? only : -1;
     }
 
-    void Setup::addSubscription(const QString &url, const std::function<void(bool)> &done) {
+    SubscriptionInfo Setup::info() const {
+        const auto group = Configs::dataManager->groupsRepo->GetGroup(subscription());
+        if (!group) return {};
+        const auto &meta = group->sub_info;
+        return {subscriptionUrl(group->url).host(), int(group->Profiles().size()), group->sub_last_update,
+                meta.expire, meta.has_quota && meta.total > 0 ? meta.remaining() : -1};
+    }
+
+    bool Setup::sameSubscription(const QString &url) const {
+        const auto group = Configs::dataManager->groupsRepo->GetGroup(subscription());
+        return group && subscriptionUrl(group->url) == subscriptionUrl(url);
+    }
+
+    void Setup::stageSubscription(const QString &url, const std::function<void(int)> &done) {
         const auto parsed = subscriptionUrl(url);
         if (parsed.isEmpty()) {
-            done(false);
+            done(-1);
             return;
         }
 
+        // Pin a subscription inherited from Advanced before adding a second group.
+        const int current = Configs::dataManager->settingsRepo->simpleSubscription;
+        if (current >= 0 && !ids_.contains("subscription")) {
+            ids_.setValue("subscription", current);
+            ids_.sync();
+            if (ids_.status() != QSettings::NoError) {
+                done(-1);
+                return;
+            }
+        }
         // Do not schedule an unverified URL or import its routing settings.
         int gid = -1;
         if (Engine::GroupService::Add({.name = parsed.host(), .url = url.trimmed(), .autoUpdate = false}, &gid)) {
-            done(false);
+            done(-1);
             return;
         }
-        const auto finish = [ids = QPointer<QSettings>(&ids_), gid, done](const Subscription::UpdateOutcome &result) {
+        const auto finish = [this, ids = QPointer<QSettings>(&ids_), gid, done](const Subscription::UpdateOutcome &result) {
             if (!ids || Configs::dataManager->settingsRepo->prepare_exit) return;
             const auto group = Configs::dataManager->groupsRepo->GetGroup(gid);
             if (!result.ok() || !group || group->Profiles().isEmpty()) {
-                // Only this fresh, empty group is ours to remove.
-                if (group && group->Profiles().isEmpty()) Engine::GroupService::Delete(gid);
-                done(false);
+                discard(gid);
+                done(-1);
                 return;
             }
-            group->skip_auto_update = false;
-            group->sub_options.update_interval = 360;
-            group->sub_options.respect_server_interval = true;
-            if (Engine::GroupService::Save(group)) {
-                done(false);
-                return;
-            }
-            ids->setValue("subscription", gid);
-            ids->sync();
-            Configs::dataManager->settingsRepo->simpleSubscription = gid;
-            done(true);
+            done(gid);
         };
         if (Engine::GroupService::Update(gid, finish)) {
-            Engine::GroupService::Delete(gid);
-            done(false);
+            discard(gid);
+            done(-1);
         }
+    }
+
+    void Setup::candidates(int gid, const std::function<void(const QList<int> &)> &done) {
+        // Use the same eligibility rules as a real start. Planning may load thousands of profiles.
+        runOnNewThread([ids = QPointer<QSettings>(&ids_), profile = newSelector(gid), done] {
+            const auto pool = Configs::PlanAutoSelector(profile).pool;
+            runOnUiThread([ids, pool, done] {
+                if (ids && !Configs::dataManager->settingsRepo->prepare_exit) done(pool);
+            });
+        });
+    }
+
+    void Setup::discard(int gid) {
+        // Only called for a group created by stageSubscription, never for a previous selection.
+        if (gid >= 0 && gid != Configs::dataManager->settingsRepo->simpleSubscription)
+            Engine::GroupService::Delete(gid);
+    }
+
+    bool Setup::activate(int gid) {
+        const auto group = Configs::dataManager->groupsRepo->GetGroup(gid);
+        if (!group || group->archive || group->Profiles().isEmpty()) return false;
+        group->skip_auto_update = false;
+        group->sub_options.update_interval = 360;
+        group->sub_options.respect_server_interval = true;
+        if (Engine::GroupService::Save(group)) return false;
+
+        const auto previous = ids_.value("subscription");
+        ids_.setValue("subscription", gid);
+        ids_.sync();
+        if (ids_.status() != QSettings::NoError) {
+            if (previous.isValid()) ids_.setValue("subscription", previous);
+            else ids_.remove("subscription");
+            ids_.sync();
+            return false;
+        }
+        Configs::dataManager->settingsRepo->simpleSubscription = gid;
+        return true;
     }
 
     int Setup::ensureRoute() {
@@ -115,13 +177,9 @@ namespace Grandpa {
         }
         if (Configs::RouteIdFor(groupId) != route) return {};
 
-        auto profile = Configs::ProfilesRepo::NewProfile("autoselector");
+        auto profile = newSelector(gid);
         auto *selector = profile->AutoSelector();
         if (!selector) return {};
-        selector->name = QStringLiteral("GrandpaVpn");
-        selector->gids = {gid};
-        selector->passive = true;
-        selector->interruptOnSwitch = false;
 
         const auto existing = db->profilesRepo->GetProfile(ids_.value("selector", -1).toInt());
         auto *saved = existing ? existing->AutoSelector() : nullptr;

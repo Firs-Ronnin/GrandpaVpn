@@ -3,9 +3,15 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QClipboard>
+#include <QDateTime>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
+#include <QShortcut>
+#include <QStyle>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -80,6 +86,18 @@ namespace Grandpa {
             QLineEdit { background: white; color: #152B44; border: 2px solid #9BAFC8;
                         padding: 10px; border-radius: 9px; font: 18px "Segoe UI"; }
             QLineEdit:focus { border-color: #1851BA; }
+            #management QPushButton { font: 600 17px "Segoe UI"; min-height: 46px; border-radius: 10px;
+                                      border: 2px solid #CFDDF5; background: white; color: #1851BA; }
+            #management QPushButton[primary="true"] {
+                background: #1851BA; color: white; border-color: #1851BA;
+            }
+            #management QPushButton#goBack { background: transparent; border-color: transparent; }
+            #management QPushButton:focus { border-color: #E69B15; }
+            #management QPushButton:pressed { background: #DBE8FF; color: #163765; }
+            #management QPushButton:disabled { background: #E9EEF6; color: #596980; border-color: #E9EEF6; }
+            QLabel#subscriptionDetails { background: white; border-radius: 12px; padding: 14px; }
+            QLabel#subscriptionNotice { color: #3F546D; font-size: 16px; }
+            QLabel#subscriptionHeading { font: 600 24px "Segoe UI"; }
         )");
         auto *column = new QVBoxLayout(this);
         column->setContentsMargins(26, 22, 26, 24);
@@ -93,7 +111,12 @@ namespace Grandpa {
             column->addWidget(item);
             return item;
         };
-        label("brand")->setText("GrandpaVpn");
+        brand_ = label("brand");
+        brand_->setText("GrandpaVpn");
+        brand_->installEventFilter(this);
+        auto *shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this);
+        shortcut->setAutoRepeat(false);
+        connect(shortcut, &QShortcut::activated, this, &Panel::openManagement);
         column->addStretch();
         status_ = label("status");
         action_ = new ActionButton(this);
@@ -107,6 +130,8 @@ namespace Grandpa {
         column->addWidget(link_);
         hint_ = label("hint");
         hint_->setMinimumHeight(72);
+        buildManagement();
+        column->addWidget(management_);
         column->addStretch();
         setMinimumWidth(360);
         resize(414, 590);
@@ -119,8 +144,159 @@ namespace Grandpa {
         refresh();
     }
 
+    bool Panel::eventFilter(QObject *watched, QEvent *event) {
+        // Windows delivers two releases for a double click. Count releases only.
+        if (watched == brand_ && event->type() == QEvent::MouseButtonRelease && !managing_) {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() == Qt::LeftButton && brand_->rect().contains(mouse->position().toPoint())) {
+                if (!taps_.isValid() || taps_.elapsed() > 1500) {
+                    tapCount_ = 0;
+                    taps_.start();
+                }
+                if (++tapCount_ == 3) {
+                    tapCount_ = 0;
+                    openManagement();
+                }
+            }
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+    void Panel::buildManagement() {
+        management_ = new QWidget(this);
+        management_->setObjectName("management");
+        auto *box = new QVBoxLayout(management_);
+        box->setContentsMargins(0, 0, 0, 0);
+        box->setSpacing(12);
+        const auto label = [this, box](const QString &name) {
+            auto *item = new QLabel(management_);
+            item->setObjectName(name);
+            item->setTextFormat(Qt::PlainText);
+            item->setAlignment(Qt::AlignCenter);
+            item->setWordWrap(true);
+            box->addWidget(item);
+            return item;
+        };
+        heading_ = label("subscriptionHeading");
+        details_ = label("subscriptionDetails");
+        replacement_ = new QLineEdit(management_);
+        replacement_->setObjectName("replacementLink");
+        replacement_->setEchoMode(QLineEdit::Password);
+        replacement_->setClearButtonEnabled(true);
+        replacement_->setAccessibleName(tr("New subscription link"));
+        replacement_->setPlaceholderText(tr("New subscription link"));
+        box->addWidget(replacement_);
+        notice_ = label("subscriptionNotice");
+        const auto button = [this, box](const QString &name) {
+            auto *item = new QPushButton(management_);
+            item->setObjectName(name);
+            item->setCursor(Qt::PointingHandCursor);
+            box->addWidget(item);
+            return item;
+        };
+        update_ = button("updateSubscription");
+        replace_ = button("replaceSubscription");
+        back_ = button("goBack");
+        connect(update_, &QPushButton::clicked, this, [this] {
+            if (!editing_) {
+                emit refreshRequested();
+                return;
+            }
+            replacement_->selectAll();
+            replacement_->paste();
+            replacement_->setFocus();
+        });
+        connect(back_, &QPushButton::clicked, this, &Panel::back);
+        connect(new QShortcut(QKeySequence(Qt::Key_Escape), management_), &QShortcut::activated, this, &Panel::back);
+        connect(replacement_, &QLineEdit::textChanged, this, &Panel::refreshManagement);
+        connect(replace_, &QPushButton::clicked, this, [this] {
+            if (!editing_) {
+                editing_ = true;
+                refreshManagement();
+                replacement_->setFocus();
+            } else {
+                const auto url = replacement_->text();
+                editing_ = false;
+                replacement_->clear();
+                emit replacementRequested(url);
+            }
+        });
+    }
+
+    void Panel::openManagement() {
+        using Phase = Session::Phase;
+        if (!state_.configured || managing_ || state_.importing || state_.granting ||
+            (state_.phase != Phase::Off && state_.phase != Phase::Failed &&
+             state_.phase != Phase::Online && state_.phase != Phase::Recovering)) return;
+        managing_ = true;
+        tapCount_ = 0;
+        emit managementOpened();
+        refresh();
+        back_->setFocus();
+    }
+
+    void Panel::closeManagement() {
+        if (!managing_) return;
+        managing_ = editing_ = false;
+        replacement_->clear();
+        emit managementClosed();
+        refresh();
+        action_->setFocus();
+    }
+
+    void Panel::back() {
+        if (!editing_) return closeManagement();
+        editing_ = false;
+        replacement_->clear();
+        refreshManagement();
+        back_->setFocus();
+    }
+
+    void Panel::refreshManagement() {
+        if (!managing_) return;
+        const auto &info = state_.subscription;
+        const bool offline = state_.phase == Session::Phase::Off || state_.phase == Session::Phase::Failed;
+        const bool busy = state_.importing || state_.refreshing;
+        heading_->setText(editing_ ? tr("New subscription") : tr("Subscription"));
+        QStringList lines;
+        lines << details_->fontMetrics().elidedText(info.host, Qt::ElideMiddle, qMax(240, width() - 88));
+        if (!editing_) {
+            const auto date = [](qint64 seconds, const QString &format) {
+                return QDateTime::fromSecsSinceEpoch(seconds).toString(format);
+            };
+            lines << tr("Servers in subscription: %1").arg(info.servers);
+            if (info.updated > 0) lines << tr("Updated %1").arg(date(info.updated, "dd.MM.yyyy HH:mm"));
+            if (info.expires > 0) lines << tr("Valid until %1").arg(date(info.expires, "dd.MM.yyyy"));
+            if (info.remaining >= 0)
+                lines << tr("Traffic left: %1").arg(QLocale().formattedDataSize(info.remaining, 1, QLocale::DataSizeSIFormat));
+        }
+        details_->setText(lines.join('\n'));
+        QString notice = state_.subscriptionMessage;
+        if (editing_) notice = tr("We will switch only if a new server responds.");
+        else if (!offline && !busy) {
+            if (!notice.isEmpty()) notice += '\n';
+            notice += tr("Turn VPN off to change the subscription.");
+        }
+        notice_->setText(notice);
+        notice_->setVisible(!notice.isEmpty());
+        replacement_->setVisible(editing_);
+        update_->setEnabled(!busy);
+        update_->setText(editing_ ? tr("Paste link") : tr("Update subscription"));
+        replace_->setEnabled(offline && !busy && (!editing_ || !replacement_->text().trimmed().isEmpty()));
+        replace_->setText(editing_ ? tr("Check and switch") : tr("Change subscription"));
+        const auto primary = [](QPushButton *button, bool enabled) {
+            if (button->property("primary").toBool() == enabled) return;
+            button->setProperty("primary", enabled);
+            button->style()->unpolish(button);
+            button->style()->polish(button);
+        };
+        primary(update_, !editing_);
+        primary(replace_, editing_);
+        back_->setText(editing_ || state_.importing ? tr("Cancel") : tr("Back"));
+    }
+
     void Panel::click() {
-        if (debounce_ || !action_->isEnabled()) return;
+        if (managing_ || debounce_ || !action_->isEnabled()) return;
         debounce_ = true;
         QTimer::singleShot(650, this, [this] { debounce_ = false; refresh(); });
         if (state_.configured) {
@@ -173,7 +349,12 @@ namespace Grandpa {
         if (state_.guardFailed) hint = tr("The network protection service needs attention. Ask for help.");
         status_->setText(status);
         showHint(hint);
-        link_->setVisible(setup);
+        management_->setVisible(managing_);
+        status_->setVisible(!managing_);
+        action_->setVisible(!managing_);
+        hint_->setVisible(!managing_);
+        link_->setVisible(setup && !managing_);
+        refreshManagement();
         link_->setEnabled(enabled);
         action_->adding = setup;
         action_->online = phase == Phase::Online;

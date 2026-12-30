@@ -47,6 +47,10 @@ namespace Grandpa {
         connect(&controller_, &Controller::changed, this, &Window::refresh);
         connect(this, &Panel::toggleRequested, &controller_, &Controller::toggle);
         connect(this, &Panel::subscriptionRequested, &controller_, &Controller::addSubscription);
+        connect(this, &Panel::managementOpened, this, &Window::refresh);
+        connect(this, &Panel::managementClosed, &controller_, &Controller::leaveSubscriptions);
+        connect(this, &Panel::refreshRequested, &controller_, &Controller::refreshSubscription);
+        connect(this, &Panel::replacementRequested, &controller_, &Controller::replaceSubscription);
         refresh();
     }
 
@@ -62,7 +66,9 @@ namespace Grandpa {
         setState({.phase = controller_.phase(), .configured = controller_.configured(),
                   .importing = controller_.importing(), .granting = controller_.granting(),
                   .waitingForNetwork = controller_.waitingForNetwork(), .guardFailed = guardFailed_,
-                  .message = controller_.message()});
+                  .message = controller_.message(),
+                  .subscription = managing() ? controller_.subscriptionInfo() : SubscriptionInfo{},
+                  .subscriptionMessage = controller_.subscriptionMessage(), .refreshing = controller_.refreshing()});
         tray_->setToolTip("GrandpaVpn · " + statusText());
     }
 
@@ -81,6 +87,7 @@ namespace Grandpa {
             return;
         }
         event->ignore();
+        closeManagement();
         if (tray_->isVisible() && QSystemTrayIcon::isSystemTrayAvailable()) hide();
         else exitFromTray();
     }

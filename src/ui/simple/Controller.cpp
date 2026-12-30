@@ -1,9 +1,13 @@
 #include "include/ui/simple/Controller.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QNetworkInformation>
+#include <QPointer>
+#include <QSet>
 
 #include "include/database/DatabaseManager.h"
+#include "include/database/ProfilesRepo.h"
 #include "include/database/entities/Profile.h"
 #include "include/engine/EngineHost.h"
 #include "include/engine/EngineEvents.h"
@@ -11,6 +15,7 @@
 #include "include/engine/autoselector/AutoSelectorController.h"
 #include "include/engine/connection/ConnectionManager.h"
 #include "include/engine/services/AssetUpdates.h"
+#include "include/engine/services/GroupService.h"
 #include "include/engine/supervisor/CoreSupervisor.h"
 #include "include/global/RunningProfiles.hpp"
 #include "include/stats/autoselector/AutoSelectorMonitor.hpp"
@@ -19,6 +24,23 @@
 
 namespace Grandpa {
     using Phase = Session::Phase;
+
+    static bool needsGeoFiles(const QList<int> &ids) {
+        using namespace Engine::AssetUpdates;
+        bool needIp = false, needSite = false;
+        for (const auto &file : GeoStatus()) {
+            if (file.file == GeoFile::GeoIp) needIp = !file.present;
+            if (file.file == GeoFile::GeoSite) needSite = !file.present;
+        }
+        if (!needIp && !needSite) return false;
+        for (const auto &profile : Configs::dataManager->profilesRepo->GetProfileBatch(ids)) {
+            const auto *custom = profile->Custom();
+            if (!custom || custom->type != Configs::Custom::CustomXrayFullConfig) continue;
+            if ((needIp && custom->config.contains("geoip:", Qt::CaseInsensitive)) ||
+                (needSite && custom->config.contains("geosite:", Qt::CaseInsensitive))) return true;
+        }
+        return false;
+    }
 
     Controller::Controller(Engine::EngineHost *host) : host_(host) {
         const int subscription = setup_.subscription();
@@ -73,7 +95,9 @@ namespace Grandpa {
         connect(host_->autoSelector(), &Engine::AutoSelectorController::statusChanged, this, &Controller::observe);
         connect(Engine::EngineEvents::instance(), &Engine::EngineEvents::subscriptionGroupChanged, this,
                 [this](int group, const QList<int> &disturbed) {
-            if (closing_ || !session_.wantsVpn() || group != subscriptionId_) return;
+            if (closing_) return;
+            if (group == Configs::dataManager->settingsRepo->simpleSubscription) emit changed();
+            if (!session_.wantsVpn() || group != subscriptionId_) return;
             if (speedEpoch_) host_->tests()->resetSelectorComparison();
             if (selectedId_ >= 0 && disturbed.contains(selectedId_)) {
                 recovery_.subscriptionChanged(selectedBuild_);
@@ -88,13 +112,134 @@ namespace Grandpa {
         importing_ = true;
         message_.clear();
         emit changed();
-        setup_.addSubscription(url, [this](bool ok) {
+        setup_.stageSubscription(url, [this](int gid) {
             if (closing_) return;
             importing_ = false;
-            configured_ = ok;
-            if (!ok) message_ = tr("Could not load the subscription. Check the link and your internet connection.");
+            configured_ = gid >= 0 && setup_.activate(gid);
+            if (!configured_) {
+                setup_.discard(gid);
+                message_ = tr("Could not load the subscription. Check the link and your internet connection.");
+            }
             emit changed();
         });
+    }
+
+    void Controller::refreshSubscription() {
+        if (closing_ || !configured_ || importing_ || refreshing_) return;
+        refreshing_ = true;
+        subscriptionMessage_ = tr("Updating subscription…");
+        emit changed();
+        const auto finish = [self = QPointer<Controller>(this)](bool ok) {
+            if (!self || self->closing_) return;
+            self->refreshing_ = false;
+            self->subscriptionMessage_ = ok ? tr("Subscription updated.") : tr("Could not update the subscription. Try again.");
+            emit self->changed();
+        };
+        if (Engine::GroupService::Update(setup_.subscription(), [finish](const auto &result) { finish(result.ok()); }))
+            finish(false);
+    }
+
+    void Controller::replaceSubscription(const QString &url) {
+        if (closing_ || !configured_ || importing_ || refreshing_ || active() || granting_) return;
+        if (setup_.sameSubscription(url)) {
+            subscriptionMessage_ = tr("This subscription is already in use.");
+            emit changed();
+            return;
+        }
+        const auto attempt = ++replacement_;
+        triedProbeAssets_ = false;
+        importing_ = true;
+        subscriptionMessage_ = tr("Checking the new link…");
+        emit changed();
+        setup_.stageSubscription(url, [this, attempt](int gid) {
+            if (closing_) return;
+            if (gid < 0 || attempt != replacement_) {
+                finishReplacement(attempt, gid, false);
+                return;
+            }
+            subscriptionMessage_ = tr("Testing the new servers…");
+            emit changed();
+            setup_.candidates(gid, [this, attempt, gid](const QList<int> &ids) {
+                probeSubscription(attempt, gid, ids);
+            });
+        });
+    }
+
+    void Controller::probeSubscription(quint64 attempt, int gid, const QList<int> &remaining) {
+        if (closing_) return;
+        if (remaining.isEmpty() || attempt != replacement_) {
+            finishReplacement(attempt, gid, false);
+            return;
+        }
+        // A fresh successful URL test is required. Never infer success from an empty failure list.
+        constexpr int batch = 16;
+        const auto ids = remaining.first(qMin(qsizetype(batch), remaining.size()));
+        // Unlike a normal start, a failed URL probe has no geo-asset prompt or startFinished signal.
+        if (!triedProbeAssets_ && needsGeoFiles(ids)) {
+            using namespace Engine::AssetUpdates;
+            triedProbeAssets_ = true;
+            GeoRequest request;
+            request.onlyMissing = true;
+            if (UpdateGeoAssets(request, [self = QPointer<Controller>(this), attempt, gid, remaining](const auto &) {
+                if (!self || self->closing_) return;
+                if (attempt == self->replacement_) {
+                    self->subscriptionMessage_ = tr("Testing the new servers…");
+                    emit self->changed();
+                }
+                self->probeSubscription(attempt, gid, remaining);
+            })) {
+                subscriptionMessage_ = tr("Downloading files for the new subscription…");
+                emit changed();
+                return;
+            }
+        }
+        struct Probe { bool started = false; QSet<int> working; };
+        auto probe = std::make_shared<Probe>();
+        const auto complete = [self = QPointer<Controller>(this), attempt, gid, remaining, probe] {
+            // TestRunner can finish on a worker thread or synchronously refuse the run.
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, attempt, gid, remaining, probe] {
+                if (!self || self->closing_) return;
+                const bool valid = probe->started && !self->host_->tests()->stopRequested();
+                if (valid && attempt == self->replacement_ && probe->working.isEmpty() && remaining.size() > batch) {
+                    self->probeSubscription(attempt, gid, remaining.sliced(batch));
+                    return;
+                }
+                self->finishReplacement(attempt, gid, valid && !probe->working.isEmpty());
+            }, Qt::QueuedConnection);
+        };
+        probe->started = host_->tests()->runUrlTests(ids, complete, false, [gid, probe](const auto &profile) {
+            if (profile->gid != gid) return;
+            if (profile->latency > 0) probe->working.insert(profile->id);
+            else probe->working.remove(profile->id);
+        });
+    }
+
+    void Controller::finishReplacement(quint64 attempt, int gid, bool passed) {
+        if (attempt != replacement_) {
+            setup_.discard(gid);
+            return;
+        }
+        const bool ok = passed && !active() && setup_.activate(gid);
+        if (!ok) setup_.discard(gid);
+        importing_ = false;
+        if (ok) {
+            message_.clear();
+            subscriptionMessage_ = tr("Subscription changed.");
+        } else if (gid < 0) {
+            subscriptionMessage_ = tr("Could not load the new link. Your subscription is unchanged.");
+        } else {
+            subscriptionMessage_ = tr("Could not verify the new subscription. Your subscription is unchanged.");
+        }
+        emit changed();
+    }
+
+    void Controller::leaveSubscriptions() {
+        if (configured_ && importing_) {
+            ++replacement_; // A late download or probe may only discard its own candidate.
+            importing_ = false;
+        }
+        if (!refreshing_) subscriptionMessage_.clear();
+        emit changed();
     }
 
     void Controller::toggle() {

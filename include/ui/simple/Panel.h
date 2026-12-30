@@ -1,10 +1,13 @@
 #pragma once
 
 #include <QWidget>
+#include <QElapsedTimer>
 #include "include/ui/simple/Session.h"
+#include "include/ui/simple/Setup.h"
 
 class QLabel;
 class QLineEdit;
+class QPushButton;
 
 namespace Grandpa {
     class ActionButton;
@@ -21,25 +24,47 @@ namespace Grandpa {
             bool waitingForNetwork = false;
             bool guardFailed = false;
             QString message;
+            SubscriptionInfo subscription;
+            QString subscriptionMessage;
+            bool refreshing = false;
         };
         Panel();
         void setState(const State &state);
         QString statusText() const;
+        bool managing() const { return managing_; }
+        void closeManagement();
 
     signals:
         void toggleRequested();
         void subscriptionRequested(const QString &url);
+        void managementOpened();
+        void managementClosed();
+        void refreshRequested();
+        void replacementRequested(const QString &url);
 
     protected:
         void showHint(const QString &message);
+        bool eventFilter(QObject *watched, QEvent *event) override;
 
     private:
         void click();
         void refresh();
+        void buildManagement();
+        void openManagement();
+        void refreshManagement();
+        void back();
         State state_;
-        QLabel *status_, *hint_;
+        QLabel *brand_, *status_, *hint_;
         QLineEdit *link_;
         ActionButton *action_;
         bool debounce_ = false;
+        QElapsedTimer taps_;
+        int tapCount_ = 0;
+        bool managing_ = false;
+        bool editing_ = false;
+        QWidget *management_;
+        QLabel *heading_, *details_, *notice_;
+        QLineEdit *replacement_;
+        QPushButton *update_, *replace_, *back_;
     };
 }

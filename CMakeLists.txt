@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(GrandpaVpn VERSION 0.1.0)
+include(cmake/nkr.cmake)
+project(GrandpaVpn VERSION ${NKR_VERSION_MAJOR}.${NKR_VERSION_MINOR}.${NKR_VERSION_PATCH})
 
 if (NOT WIN32)
     message(FATAL_ERROR "GrandpaVpn currently targets Windows only")
@@ -48,7 +49,7 @@ if (GRANDPAVPN_TESTS)
     add_test(NAME simple_modes COMMAND simple_modes)
 endif ()
 
-include("cmake/nkr.cmake")
+set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -DNKR_CPP_DEBUG")
 
 #### Platform Variables ####
 if (APPLE)

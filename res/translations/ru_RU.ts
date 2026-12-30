@@ -19741,6 +19741,46 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>Grandpa::Controller</name>
     <message>
+        <source>Downloading files for the new subscription…</source>
+        <translation>Загружаем файлы для новой подписки…</translation>
+    </message>
+    <message>
+        <source>Updating subscription…</source>
+        <translation>Обновляем подписку…</translation>
+    </message>
+    <message>
+        <source>Subscription updated.</source>
+        <translation>Подписка обновлена.</translation>
+    </message>
+    <message>
+        <source>Could not update the subscription. Try again.</source>
+        <translation>Не удалось обновить подписку. Попробуйте ещё раз.</translation>
+    </message>
+    <message>
+        <source>This subscription is already in use.</source>
+        <translation>Эта подписка уже используется.</translation>
+    </message>
+    <message>
+        <source>Checking the new link…</source>
+        <translation>Проверяем новую ссылку…</translation>
+    </message>
+    <message>
+        <source>Testing the new servers…</source>
+        <translation>Проверяем подключение к новым серверам…</translation>
+    </message>
+    <message>
+        <source>Subscription changed.</source>
+        <translation>Подписка изменена.</translation>
+    </message>
+    <message>
+        <source>Could not load the new link. Your subscription is unchanged.</source>
+        <translation>Не удалось загрузить данные по ссылке. Сохранена прежняя подписка.</translation>
+    </message>
+    <message>
+        <source>Could not verify the new subscription. Your subscription is unchanged.</source>
+        <translation>Не удалось проверить подключение. Сохранена прежняя подписка.</translation>
+    </message>
+    <message>
         <source>VPN will reconnect when internet access returns.</source>
         <translation>Когда интернет появится, VPN подключится сам.</translation>
     </message>
@@ -19862,6 +19902,58 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>Grandpa::Panel</name>
+    <message>
+        <source>New subscription link</source>
+        <translation>Новая ссылка на подписку</translation>
+    </message>
+    <message>
+        <source>Update subscription</source>
+        <translation>Обновить подписку</translation>
+    </message>
+    <message>
+        <source>New subscription</source>
+        <translation>Новая подписка</translation>
+    </message>
+    <message>
+        <source>Subscription</source>
+        <translation>Управление подпиской</translation>
+    </message>
+    <message>
+        <source>Servers in subscription: %1</source>
+        <translation>Серверов в подписке: %1</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>Обновлено %1</translation>
+    </message>
+    <message>
+        <source>Valid until %1</source>
+        <translation>Действует до %1</translation>
+    </message>
+    <message>
+        <source>Traffic left: %1</source>
+        <translation>Осталось трафика: %1</translation>
+    </message>
+    <message>
+        <source>We will switch only if a new server responds.</source>
+        <translation>Заменим подписку, только если ответит хотя бы один новый сервер.</translation>
+    </message>
+    <message>
+        <source>Turn VPN off to change the subscription.</source>
+        <translation>Чтобы сменить подписку, выключите VPN.</translation>
+    </message>
+    <message>
+        <source>Change subscription</source>
+        <translation>Сменить подписку</translation>
+    </message>
+    <message>
+        <source>Check and switch</source>
+        <translation>Проверить и сменить</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
     <message>
         <source>Downloading files…</source>
         <translation>Загружаем файлы…</translation>
