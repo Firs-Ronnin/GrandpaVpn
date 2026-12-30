@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDir>
 #include <QPointer>
 #include "include/ui/simple/Panel.h"
 #include "include/engine/EnginePolicy.h"
@@ -7,6 +8,7 @@
 #include "include/ui/simple/Controller.h"
 
 class DialogVpnAuth;
+class QAction;
 class QSystemTrayIcon;
 
 namespace Grandpa {
@@ -14,12 +16,13 @@ namespace Grandpa {
         Q_OBJECT
     public:
         explicit Window(Engine::EngineHost *host);
-        static void showStartupProblem(Engine::Bootstrap::ClaimOutcome outcome);
+        static void showStartupProblem(Engine::Bootstrap::ClaimOutcome outcome, const QDir &config);
         void present();
         void shutdown();
 
     protected:
         void closeEvent(QCloseEvent *event) override;
+        void changeEvent(QEvent *event) override;
 #ifdef Q_OS_WIN
         bool nativeEvent(const QByteArray &type, void *message, qintptr *result) override;
 #endif
@@ -27,6 +30,7 @@ namespace Grandpa {
     private:
         void refresh();
         void exitFromTray();
+        void setEnglish(bool english);
         void showAuth(DialogVpnAuth *dialog);
 
         // Technical failures go to the controller via startFinished. Never open a second
@@ -58,6 +62,7 @@ namespace Grandpa {
         Engine::EngineHost *host_;
         Controller controller_;
         QSystemTrayIcon *tray_;
+        QAction *openAction_, *exitAction_;
         QPointer<DialogVpnAuth> auth_;
         bool closing_ = false;
         bool guardFailed_ = false;

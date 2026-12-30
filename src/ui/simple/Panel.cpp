@@ -4,12 +4,15 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
+#include <QEvent>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QScreen>
 #include <QShortcut>
 #include <QStyle>
 #include <QTimer>
@@ -91,6 +94,7 @@ namespace Grandpa {
             #management QPushButton[primary="true"] {
                 background: #1851BA; color: white; border-color: #1851BA;
             }
+            #management QPushButton:checked { background: #DBE8FF; border-color: #1851BA; }
             #management QPushButton#goBack { background: transparent; border-color: transparent; }
             #management QPushButton:focus { border-color: #E69B15; }
             #management QPushButton:pressed { background: #DBE8FF; color: #163765; }
@@ -124,8 +128,6 @@ namespace Grandpa {
         link_ = new QLineEdit(this);
         link_->setObjectName("subscription");
         link_->setEchoMode(QLineEdit::Password);
-        link_->setPlaceholderText(tr("Subscription link"));
-        link_->setAccessibleName(tr("Subscription link"));
         link_->setClearButtonEnabled(true);
         column->addWidget(link_);
         hint_ = label("hint");
@@ -133,8 +135,10 @@ namespace Grandpa {
         buildManagement();
         column->addWidget(management_);
         column->addStretch();
-        setMinimumWidth(360);
-        resize(414, 590);
+        // The minimum height is computed for this width. A narrower window would wrap more lines.
+        setMinimumWidth(414);
+        resize(414, height());
+        retranslate();
 
         connect(action_, &QAbstractButton::clicked, this, &Panel::click);
         connect(link_, &QLineEdit::textChanged, this, &Panel::refresh);
@@ -183,8 +187,6 @@ namespace Grandpa {
         replacement_->setObjectName("replacementLink");
         replacement_->setEchoMode(QLineEdit::Password);
         replacement_->setClearButtonEnabled(true);
-        replacement_->setAccessibleName(tr("New subscription link"));
-        replacement_->setPlaceholderText(tr("New subscription link"));
         box->addWidget(replacement_);
         notice_ = label("subscriptionNotice");
         const auto button = [this, box](const QString &name) {
@@ -196,6 +198,26 @@ namespace Grandpa {
         };
         update_ = button("updateSubscription");
         replace_ = button("replaceSubscription");
+        languages_ = new QWidget(management_);
+        auto *row = new QHBoxLayout(languages_);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(12);
+        const auto language = [this, row](const QString &name, const QString &text, bool english) {
+            auto *item = new QPushButton(text, languages_);
+            item->setObjectName(name);
+            item->setCursor(Qt::PointingHandCursor);
+            item->setCheckable(true);
+            item->setAutoExclusive(true);
+            row->addWidget(item, 1);
+            connect(item, &QPushButton::clicked, this, [this, english] {
+                if (state_.english != english) emit languageRequested(english);
+            });
+            return item;
+        };
+        // Each language is named in itself, so it can be found from the other one.
+        russian_ = language("languageRussian", QStringLiteral("Русский"), false);
+        english_ = language("languageEnglish", QStringLiteral("English"), true);
+        box->addWidget(languages_);
         back_ = button("goBack");
         connect(update_, &QPushButton::clicked, this, [this] {
             if (!editing_) {
@@ -225,7 +247,7 @@ namespace Grandpa {
 
     void Panel::openManagement() {
         using Phase = Session::Phase;
-        if (!state_.configured || managing_ || state_.importing || state_.granting ||
+        if (managing_ || state_.importing || state_.granting ||
             (state_.phase != Phase::Off && state_.phase != Phase::Failed &&
              state_.phase != Phase::Online && state_.phase != Phase::Recovering)) return;
         managing_ = true;
@@ -257,7 +279,7 @@ namespace Grandpa {
         const auto &info = state_.subscription;
         const bool offline = state_.phase == Session::Phase::Off || state_.phase == Session::Phase::Failed;
         const bool busy = state_.importing || state_.refreshing;
-        heading_->setText(editing_ ? tr("New subscription") : tr("Subscription"));
+        heading_->setText(editing_ ? tr("New subscription") : tr("Settings"));
         QStringList lines;
         lines << details_->fontMetrics().elidedText(info.host, Qt::ElideMiddle, qMax(240, width() - 88));
         if (!editing_) {
@@ -271,6 +293,12 @@ namespace Grandpa {
                 lines << tr("Traffic left: %1").arg(QLocale().formattedDataSize(info.remaining, 1, QLocale::DataSizeSIFormat));
         }
         details_->setText(lines.join('\n'));
+        // Before the first subscription there is only the language to choose.
+        details_->setVisible(state_.configured);
+        update_->setVisible(state_.configured);
+        replace_->setVisible(state_.configured);
+        languages_->setVisible(!editing_);
+        (state_.english ? english_ : russian_)->setChecked(true);
         QString notice = state_.subscriptionMessage;
         if (editing_) notice = tr("We will switch only if a new server responds.");
         else if (!offline && !busy) {
@@ -293,6 +321,42 @@ namespace Grandpa {
         primary(update_, !editing_);
         primary(replace_, editing_);
         back_->setText(editing_ || state_.importing ? tr("Cancel") : tr("Back"));
+        fitHeight();
+    }
+
+    void Panel::retranslate() {
+        link_->setPlaceholderText(tr("Subscription link"));
+        link_->setAccessibleName(tr("Subscription link"));
+        replacement_->setPlaceholderText(tr("New subscription link"));
+        replacement_->setAccessibleName(tr("New subscription link"));
+        for (auto *item : {russian_, english_}) item->setAccessibleDescription(tr("Interface language"));
+    }
+
+    void Panel::changeEvent(QEvent *event) {
+        QWidget::changeEvent(event);
+        if (event->type() != QEvent::LanguageChange) return;
+        retranslate();
+        refresh();
+    }
+
+    // Keeps the window as tall as its content needs. It grows for longer text, and shrinks
+    // only when another page opens, so the button does not jump while connecting.
+    void Panel::fitHeight() {
+        const int page = managing_ ? (editing_ ? 3 : 2) : (state_.configured ? 1 : 0);
+        for (auto *child : findChildren<QWidget *>()) child->ensurePolished();
+        management_->layout()->invalidate();
+        layout()->invalidate();
+        const auto area = screen()->availableGeometry();
+        const int frame = qMax(40, frameGeometry().height() - height());
+        const int needed = qMin(layout()->totalHeightForWidth(width()), area.height() - frame);
+        const int before = height();
+        setMinimumHeight(needed);
+        if (page != page_ && !isMaximized() && !isFullScreen()) resize(width(), needed);
+        page_ = page;
+        // Growing near the bottom of the screen must not push the buttons out of sight.
+        const int hidden = frameGeometry().bottom() - area.bottom();
+        if (isVisible() && !isMinimized() && !isMaximized() && height() > before && hidden > 0)
+            move(x(), qMax(area.top(), y() - hidden));
     }
 
     void Panel::click() {
@@ -363,6 +427,7 @@ namespace Grandpa {
         action_->setAccessibleName(action);
         action_->setEnabled(enabled && !debounce_);
         action_->update();
+        fitHeight();
     }
 
     void Panel::setState(const State &state) {

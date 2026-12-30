@@ -9,6 +9,21 @@ namespace Configs::SimpleMode {
         return QSettings(QDir::current().filePath("grandpa.ini"), QSettings::IniFormat);
     }
 
+    // Values of SettingsValues::language. Kept apart from the setting of the advanced mode.
+    constexpr int English = 1;
+    constexpr int Russian = 4;
+
+    inline int language(const QDir &config = QDir::current()) {
+        const QSettings stored(config.filePath("grandpa.ini"), QSettings::IniFormat);
+        return stored.value("language").toString() == QLatin1String("en") ? English : Russian;
+    }
+
+    inline void setLanguage(int language) {
+        auto stored = ids();
+        stored.setValue("language", language == English ? "en" : "ru");
+        stored.sync();
+    }
+
     // Archive restores can reuse numeric IDs for unrelated records.
     inline void afterRestore(bool profiles, bool routes) {
         auto hints = ids();

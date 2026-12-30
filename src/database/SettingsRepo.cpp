@@ -7,6 +7,7 @@
 
 #include "include/configs/ExitThrough.h"
 #include "include/database/SettingsSchema.h"
+#include "include/database/SimpleMode.h"
 #include "include/global/Utils.hpp"
 #include "include/global/Validation.hpp"
 #include "include/sys/UrlScheme.hpp"
@@ -138,7 +139,7 @@ namespace Configs {
         // Keep DNS, TUN device options and kill switch. Do not start a manual
         // extra inbound, dashboard or second exit behind the one-button VPN.
         const SettingsValues defaults;
-        language = defaults.language;
+        language = SimpleMode::language();
         custom_inbound = defaults.custom_inbound;
         core_box_clash_api = defaults.core_box_clash_api;
         core_box_api_port = defaults.core_box_api_port;

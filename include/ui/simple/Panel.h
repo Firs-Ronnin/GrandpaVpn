@@ -27,6 +27,7 @@ namespace Grandpa {
             SubscriptionInfo subscription;
             QString subscriptionMessage;
             bool refreshing = false;
+            bool english = false;
         };
         Panel();
         void setState(const State &state);
@@ -41,10 +42,12 @@ namespace Grandpa {
         void managementClosed();
         void refreshRequested();
         void replacementRequested(const QString &url);
+        void languageRequested(bool english);
 
     protected:
         void showHint(const QString &message);
         bool eventFilter(QObject *watched, QEvent *event) override;
+        void changeEvent(QEvent *event) override;
 
     private:
         void click();
@@ -53,6 +56,8 @@ namespace Grandpa {
         void openManagement();
         void refreshManagement();
         void back();
+        void retranslate();
+        void fitHeight();
         State state_;
         QLabel *brand_, *status_, *hint_;
         QLineEdit *link_;
@@ -65,6 +70,8 @@ namespace Grandpa {
         QWidget *management_;
         QLabel *heading_, *details_, *notice_;
         QLineEdit *replacement_;
-        QPushButton *update_, *replace_, *back_;
+        QPushButton *update_, *replace_, *back_, *russian_, *english_;
+        QWidget *languages_;
+        int page_ = -1;
     };
 }

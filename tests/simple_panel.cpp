@@ -51,6 +51,8 @@ int main(int argc, char **argv) {
     CHECK(panel.statusText() == "Добавьте подписку" && button->text() == "Вставить ссылку");
     CHECK(link->isVisible() && fits(panel, button));
     CHECK(panel.grab().save(folder + "setup.png"));
+    // No empty band under the content, and no space reserved for the hidden settings.
+    CHECK(panel.height() == panel.minimumHeight() && panel.height() < 590);
     int toggles = 0, imports = 0;
     QString submitted;
     QObject::connect(&panel, &Panel::toggleRequested, [&] { ++toggles; });
@@ -115,6 +117,8 @@ int main(int argc, char **argv) {
     auto *candidate = main.findChild<QLineEdit *>("replacementLink");
     CHECK(brand && details && update && replace && back && candidate);
     CHECK(!candidate->isVisible() && candidate->echoMode() == QLineEdit::Password);
+    const int mainHeight = main.height();
+    CHECK(mainHeight == main.minimumHeight() && mainHeight < 590);
     int updates = 0, replacements = 0, closed = 0;
     QObject::connect(&main, &Panel::refreshRequested, [&] { ++updates; });
     QObject::connect(&main, &Panel::replacementRequested, [&](const QString &url) { ++replacements; submitted = url; });
@@ -132,6 +136,7 @@ int main(int argc, char **argv) {
     CHECK(!main.managing() && button->isVisible());
     tap();
     QApplication::processEvents();
+    CHECK(main.height() == main.minimumHeight());
     CHECK(main.managing() && !button->isVisible() && update->isVisible() && replace->isEnabled());
     CHECK(details->text().contains("provider.invalid") && details->text().contains("24"));
     CHECK(details->text().contains("Осталось трафика") && details->text().contains("Действует до"));
@@ -166,6 +171,7 @@ int main(int argc, char **argv) {
     CHECK(!replace->isEnabled() && !update->isEnabled() && back->text() == "Отмена");
     back->click();
     CHECK(closed == 1 && !main.managing() && button->isVisible() && toggles == 0);
+    CHECK(main.height() == mainHeight);
     auto *shortcut = main.findChild<QShortcut *>(QString(), Qt::FindDirectChildrenOnly);
     CHECK(shortcut && shortcut->key() == QKeySequence("Ctrl+Shift+S"));
     main.setState({.phase = Phase::Online, .configured = true, .subscription = account.subscription});
@@ -177,8 +183,41 @@ int main(int argc, char **argv) {
     shortcut->activated();
     CHECK(!main.managing());
 
+    // The language can be changed before the first subscription and applies at once.
+    Panel fresh;
+    fresh.setAttribute(Qt::WA_DontShowOnScreen);
+    fresh.show();
+    auto *toRussian = fresh.findChild<QPushButton *>("languageRussian");
+    auto *toEnglish = fresh.findChild<QPushButton *>("languageEnglish");
+    CHECK(toRussian && toEnglish);
+    int switches = 0;
+    QObject::connect(&fresh, &Panel::languageRequested, [&](bool english) {
+        ++switches;
+        if (english) app.removeTranslator(&russian);
+        else app.installTranslator(&russian);
+        fresh.setState({.english = english});
+    });
+    fresh.findChild<QShortcut *>(QString(), Qt::FindDirectChildrenOnly)->activated();
+    CHECK(fresh.managing() && toEnglish->isVisible() && toRussian->isChecked());
+    CHECK(!fresh.findChild<QPushButton *>("updateSubscription")->isVisible());
+    CHECK(fresh.grab().save(folder + "language.png"));
+    toRussian->click();
+    CHECK(switches == 0);
+    toEnglish->click();
+    QApplication::processEvents();
+    CHECK(switches == 1 && toEnglish->isChecked() && !toRussian->isChecked());
+    CHECK(fresh.statusText() == "Add a subscription");
+    CHECK(fresh.findChild<QLineEdit *>("subscription")->placeholderText() == "Subscription link");
+    fresh.closeManagement();
+    CHECK(fits(fresh, fresh.findChild<QAbstractButton *>("primary")));
+    CHECK(fresh.grab().save(folder + "english.png"));
+    fresh.findChild<QShortcut *>(QString(), Qt::FindDirectChildrenOnly)->activated();
+    toRussian->click();
+    QApplication::processEvents();
+    CHECK(switches == 2 && fresh.statusText() == "Добавьте подписку");
+
     CHECK(extended.load(QString::fromLocal8Bit(argv[2])) && app.installTranslator(&extended));
-    main.resize(360, 590);
+    main.resize(main.minimumSize());
     for (auto phase : {Phase::Off, Phase::Online}) {
         main.setState({.phase = phase, .configured = true});
         CHECK(button->text().contains("защищённое") && fits(main, button));

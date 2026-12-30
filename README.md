@@ -19,7 +19,7 @@ GrandpaVpn does not provide VPN servers. You need a subscription link from your 
 - Automatic subscription updates
 - Full Throne interface available with `--advanced`
 
-The simple interface and the installer are in Russian, regardless of the Windows language.
+The interface is available in Russian (default) and English. The installer is in Russian.
 
 ## Installation
 
@@ -39,7 +39,9 @@ The files are not code-signed, so Windows may show a warning. You can compare th
 
 Closing the window leaves the VPN running in the notification area. To quit, choose **Выход** (Exit) from the tray icon menu.
 
-To update or change the subscription, click the GrandpaVpn title three times or press `Ctrl+Shift+S`. Turn the VPN off before changing it.
+### Settings
+
+Click the GrandpaVpn title three times or press `Ctrl+Shift+S` to switch the language or to update or change the subscription. Turn the VPN off before changing the subscription.
 
 ### Advanced mode
 

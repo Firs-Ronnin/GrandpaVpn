@@ -1,5 +1,6 @@
 #include "include/ui/simple/Window.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QMenu>
@@ -11,15 +12,19 @@
 #include <qt_windows.h>
 #endif
 
+#include "include/database/SimpleMode.h"
 #include "include/engine/EngineHost.h"
+#include "include/global/Configs.hpp"
 #include "include/global/Utils.hpp"
+#include "include/ui/app/GuiStartup.h"
 #include "include/ui/profile/dialog_vpn_auth.h"
 
 namespace Grandpa {
-    void Window::showStartupProblem(Engine::Bootstrap::ClaimOutcome outcome) {
-        // The database (including the language preference) belongs to the running instance.
+    void Window::showStartupProblem(Engine::Bootstrap::ClaimOutcome outcome, const QDir &config) {
+        // The database belongs to the running instance. The language of the simple mode is outside it.
         QTranslator translator;
-        if (translator.load(QStringLiteral(":/translations/ru_RU.qm"))) QCoreApplication::installTranslator(&translator);
+        if (Configs::SimpleMode::language(config) == Configs::SimpleMode::Russian &&
+            translator.load(QStringLiteral(":/translations/ru_RU.qm"))) QCoreApplication::installTranslator(&translator);
         using Engine::Bootstrap::ClaimOutcome;
         QString message;
         if (outcome == ClaimOutcome::OtherInterface) {
@@ -36,8 +41,8 @@ namespace Grandpa {
         setWindowIcon(QIcon(":/Throne/Throne.png"));
         tray_ = new QSystemTrayIcon(windowIcon(), this);
         auto *menu = new QMenu(this);
-        menu->addAction(tr("Open GrandpaVpn"), this, &Window::present);
-        menu->addAction(tr("Exit"), this, &Window::exitFromTray);
+        openAction_ = menu->addAction(tr("Open GrandpaVpn"), this, &Window::present);
+        exitAction_ = menu->addAction(tr("Exit"), this, &Window::exitFromTray);
         tray_->setContextMenu(menu);
         connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason why) {
             if (why == QSystemTrayIcon::Trigger || why == QSystemTrayIcon::DoubleClick) present();
@@ -51,6 +56,7 @@ namespace Grandpa {
         connect(this, &Panel::managementClosed, &controller_, &Controller::leaveSubscriptions);
         connect(this, &Panel::refreshRequested, &controller_, &Controller::refreshSubscription);
         connect(this, &Panel::replacementRequested, &controller_, &Controller::replaceSubscription);
+        connect(this, &Panel::languageRequested, this, &Window::setEnglish);
         refresh();
     }
 
@@ -68,8 +74,26 @@ namespace Grandpa {
                   .waitingForNetwork = controller_.waitingForNetwork(), .guardFailed = guardFailed_,
                   .message = controller_.message(),
                   .subscription = managing() ? controller_.subscriptionInfo() : SubscriptionInfo{},
-                  .subscriptionMessage = controller_.subscriptionMessage(), .refreshing = controller_.refreshing()});
+                  .subscriptionMessage = controller_.subscriptionMessage(), .refreshing = controller_.refreshing(),
+                  .english = Configs::dataManager->settingsRepo->language == Configs::SimpleMode::English});
         tray_->setToolTip("GrandpaVpn · " + statusText());
+    }
+
+    void Window::setEnglish(bool english) {
+        const int language = english ? Configs::SimpleMode::English : Configs::SimpleMode::Russian;
+        Configs::SimpleMode::setLanguage(language);
+        Configs::dataManager->settingsRepo->language = language;
+        // Sends LanguageChange to every window.
+        GuiStartup::LoadTranslator();
+        refresh();
+    }
+
+    void Window::changeEvent(QEvent *event) {
+        Panel::changeEvent(event);
+        if (event->type() != QEvent::LanguageChange) return;
+        openAction_->setText(tr("Open GrandpaVpn"));
+        exitAction_->setText(tr("Exit"));
+        refresh();
     }
 
 #ifdef Q_OS_WIN

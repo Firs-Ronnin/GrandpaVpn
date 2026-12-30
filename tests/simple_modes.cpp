@@ -61,5 +61,12 @@ int main(int argc, char **argv) {
     hints.setValue("route", 7);
     afterRestore(true, false);
     CHECK(hints.value("route").toInt() == 7 && hints.allKeys().size() == 1);
+    CHECK(language() == Russian);
+    setLanguage(English);
+    CHECK(language() == English && language(QDir(dir.path())) == English);
+    afterRestore(true, true);
+    CHECK(language() == English);
+    setLanguage(Russian);
+    CHECK(language() == Russian && language(QDir(dir.filePath("missing"))) == Russian);
     return 0;
 }

@@ -22,9 +22,9 @@ namespace Grandpa {
         bool importing() const { return importing_; }
         bool granting() const { return granting_; }
         bool waitingForNetwork() const { return recovery_.issue() == Recovery::Issue::Offline; }
-        QString message() const { return message_; }
+        QString message() const { return translated(message_); }
         SubscriptionInfo subscriptionInfo() const { return setup_.info(); }
-        QString subscriptionMessage() const { return subscriptionMessage_; }
+        QString subscriptionMessage() const { return translated(subscriptionMessage_); }
         bool refreshing() const { return refreshing_; }
 
         void addSubscription(const QString &url);
@@ -40,6 +40,9 @@ namespace Grandpa {
         void changed();
 
     private:
+        static QString translated(const QString &source) {
+            return source.isEmpty() ? QString() : tr(source.toUtf8().constData());
+        }
         void probeSubscription(quint64 attempt, int gid, const QList<int> &remaining);
         void finishReplacement(quint64 attempt, int gid, bool passed);
         void prepare();
@@ -63,6 +66,7 @@ namespace Grandpa {
         QElapsedTimer speedClock_;
         qint64 speedEpoch_ = 0;
         bool speedRequested_ = false;
+        // Source strings. Translated on reading so that they follow a language change.
         QString message_;
         QString subscriptionMessage_;
         quint64 replacement_ = 0;

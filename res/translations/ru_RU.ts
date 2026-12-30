@@ -19915,8 +19915,12 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>Новая подписка</translation>
     </message>
     <message>
-        <source>Subscription</source>
-        <translation>Управление подпиской</translation>
+        <source>Settings</source>
+        <translation>Настройки</translation>
+    </message>
+    <message>
+        <source>Interface language</source>
+        <translation>Язык интерфейса</translation>
     </message>
     <message>
         <source>Servers in subscription: %1</source>

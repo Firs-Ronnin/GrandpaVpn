@@ -53,15 +53,15 @@ namespace Grandpa {
         deadline_.setSingleShot(true);
         connect(&deadline_, &QTimer::timeout, this, [this] {
             if (phase() == Phase::Downloading)
-                stop(tr("Could not download the files needed for this subscription. Try again."));
+                stop(QT_TR_NOOP("Could not download the files needed for this subscription. Try again."));
             else if (session_.wantsVpn())
-                stop(tr("No server responded. Check your internet connection and try again."));
+                stop(QT_TR_NOOP("No server responded. Check your internet connection and try again."));
         });
         connect(host_->supervisor(), &Engine::CoreSupervisor::coreStarted, this, [this] {
             if (phase() == Phase::Preparing && !granting_) prepare();
         }, Qt::QueuedConnection);
         connect(host_->supervisor(), &Engine::CoreSupervisor::coreGaveUp, this, [this] {
-            if (session_.wantsVpn()) stop(tr("The VPN service could not start. Try again."));
+            if (session_.wantsVpn()) stop(QT_TR_NOOP("The VPN service could not start. Try again."));
         });
         connect(host_->supervisor(), &Engine::CoreSupervisor::stateChanged, this, &Controller::observe, Qt::QueuedConnection);
         connect(host_, &Engine::EngineControl::startFinished, this,
@@ -75,13 +75,13 @@ namespace Grandpa {
             if (!session_.started(serial, id, result == Outcome::Started)) return;
             if (result != Outcome::Started) {
                 if (result == Outcome::TunFailed)
-                    stop(tr("Windows could not start the VPN adapter. Close other VPNs and try again."));
+                    stop(QT_TR_NOOP("Windows could not start the VPN adapter. Close other VPNs and try again."));
                 else if (result == Outcome::StrictRouteUnavailable || result == Outcome::KillSwitchInactive)
-                    stop(tr("Windows could not enable network protection. Ask for help."));
+                    stop(QT_TR_NOOP("Windows could not enable network protection. Ask for help."));
                 else if (result == Outcome::CoreUnavailable)
-                    stop(tr("The VPN service could not start. Try again."));
+                    stop(QT_TR_NOOP("The VPN service could not start. Try again."));
                 else
-                    stop(tr("Could not start the VPN. Try again."));
+                    stop(QT_TR_NOOP("Could not start the VPN. Try again."));
                 return;
             }
             deadline_.stop();
@@ -118,7 +118,7 @@ namespace Grandpa {
             configured_ = gid >= 0 && setup_.activate(gid);
             if (!configured_) {
                 setup_.discard(gid);
-                message_ = tr("Could not load the subscription. Check the link and your internet connection.");
+                message_ = QT_TR_NOOP("Could not load the subscription. Check the link and your internet connection.");
             }
             emit changed();
         });
@@ -127,12 +127,12 @@ namespace Grandpa {
     void Controller::refreshSubscription() {
         if (closing_ || !configured_ || importing_ || refreshing_) return;
         refreshing_ = true;
-        subscriptionMessage_ = tr("Updating subscription…");
+        subscriptionMessage_ = QT_TR_NOOP("Updating subscription…");
         emit changed();
         const auto finish = [self = QPointer<Controller>(this)](bool ok) {
             if (!self || self->closing_) return;
             self->refreshing_ = false;
-            self->subscriptionMessage_ = ok ? tr("Subscription updated.") : tr("Could not update the subscription. Try again.");
+            self->subscriptionMessage_ = ok ? QT_TR_NOOP("Subscription updated.") : QT_TR_NOOP("Could not update the subscription. Try again.");
             emit self->changed();
         };
         if (Engine::GroupService::Update(setup_.subscription(), [finish](const auto &result) { finish(result.ok()); }))
@@ -142,14 +142,14 @@ namespace Grandpa {
     void Controller::replaceSubscription(const QString &url) {
         if (closing_ || !configured_ || importing_ || refreshing_ || active() || granting_) return;
         if (setup_.sameSubscription(url)) {
-            subscriptionMessage_ = tr("This subscription is already in use.");
+            subscriptionMessage_ = QT_TR_NOOP("This subscription is already in use.");
             emit changed();
             return;
         }
         const auto attempt = ++replacement_;
         triedProbeAssets_ = false;
         importing_ = true;
-        subscriptionMessage_ = tr("Checking the new link…");
+        subscriptionMessage_ = QT_TR_NOOP("Checking the new link…");
         emit changed();
         setup_.stageSubscription(url, [this, attempt](int gid) {
             if (closing_) return;
@@ -157,7 +157,7 @@ namespace Grandpa {
                 finishReplacement(attempt, gid, false);
                 return;
             }
-            subscriptionMessage_ = tr("Testing the new servers…");
+            subscriptionMessage_ = QT_TR_NOOP("Testing the new servers…");
             emit changed();
             setup_.candidates(gid, [this, attempt, gid](const QList<int> &ids) {
                 probeSubscription(attempt, gid, ids);
@@ -183,12 +183,12 @@ namespace Grandpa {
             if (UpdateGeoAssets(request, [self = QPointer<Controller>(this), attempt, gid, remaining](const auto &) {
                 if (!self || self->closing_) return;
                 if (attempt == self->replacement_) {
-                    self->subscriptionMessage_ = tr("Testing the new servers…");
+                    self->subscriptionMessage_ = QT_TR_NOOP("Testing the new servers…");
                     emit self->changed();
                 }
                 self->probeSubscription(attempt, gid, remaining);
             })) {
-                subscriptionMessage_ = tr("Downloading files for the new subscription…");
+                subscriptionMessage_ = QT_TR_NOOP("Downloading files for the new subscription…");
                 emit changed();
                 return;
             }
@@ -224,11 +224,11 @@ namespace Grandpa {
         importing_ = false;
         if (ok) {
             message_.clear();
-            subscriptionMessage_ = tr("Subscription changed.");
+            subscriptionMessage_ = QT_TR_NOOP("Subscription changed.");
         } else if (gid < 0) {
-            subscriptionMessage_ = tr("Could not load the new link. Your subscription is unchanged.");
+            subscriptionMessage_ = QT_TR_NOOP("Could not load the new link. Your subscription is unchanged.");
         } else {
-            subscriptionMessage_ = tr("Could not verify the new subscription. Your subscription is unchanged.");
+            subscriptionMessage_ = QT_TR_NOOP("Could not verify the new subscription. Your subscription is unchanged.");
         }
         emit changed();
     }
@@ -268,33 +268,33 @@ namespace Grandpa {
             if (core->resetCore()) return;
         }
         if (!core->canStartCore()) {
-            stop(tr("The VPN service could not start. Try again."));
+            stop(QT_TR_NOOP("The VPN service could not start. Try again."));
             return;
         }
         if (core->state() != Engine::CoreState::Connected || core->awaitingCoreStarted()) return;
         const auto &settings = Configs::dataManager->settingsRepo;
         if (!Sys::HostTun::Conflict(settings->vpn_tun_ipv4_cidr, settings->core_dns_in_port).isEmpty()
             || !host_->tunBlockedReason().isEmpty()) {
-            stop(tr("Another VPN or program is using the network adapter. Close it and try again."));
+            stop(QT_TR_NOOP("Another VPN or program is using the network adapter. Close it and try again."));
             return;
         }
         if (!host_->tunPrivileged()) {
             if (!grantAttempted_ && Sys::CoreElevation::CanGrant() && !Sys::CoreElevation::GrantIneffective()) {
                 requestGrant();
             } else {
-                stop(tr("Administrator permission is required. Ask for help starting GrandpaVpn as administrator."));
+                stop(QT_TR_NOOP("Administrator permission is required. Ask for help starting GrandpaVpn as administrator."));
             }
             return;
         }
         const auto target = setup_.prepare();
         if (target.profile < 0) {
             configured_ = setup_.subscription() >= 0;
-            stop(tr("Could not prepare the subscription or the Russian routing rules."));
+            stop(QT_TR_NOOP("Could not prepare the subscription or the Russian routing rules."));
             return;
         }
         host_->setTun(true, {.save = false, .interactive = false, .restart = false});
         if (!settings->spmode_vpn) {
-            stop(tr("Windows could not start the VPN adapter. Close other VPNs and try again."));
+            stop(QT_TR_NOOP("Windows could not start the VPN adapter. Close other VPNs and try again."));
             return;
         }
         const auto serial = session_.serial();
@@ -308,11 +308,11 @@ namespace Grandpa {
         using namespace Engine::AssetUpdates;
         const auto geo = ClassifyGeoError(error);
         if (geo.missingCategory || !geo.isGeo) {
-            stop(tr("The routing files do not support this subscription. Ask for help updating them."));
+            stop(QT_TR_NOOP("The routing files do not support this subscription. Ask for help updating them."));
             return;
         }
         if (!session_.waitForAssets(serial, profile)) {
-            stop(tr("Could not download the files needed for this subscription. Try again."));
+            stop(QT_TR_NOOP("Could not download the files needed for this subscription. Try again."));
             return;
         }
         needGeoIp_ = geo.refGeoip;
@@ -332,7 +332,7 @@ namespace Grandpa {
         for (const auto &status : GeoStatus()) {
             const bool required = status.file == GeoFile::GeoIp ? needGeoIp_ : needGeoSite_;
             if (required && (!status.present || status.size <= 0)) {
-                stop(tr("Could not download the files needed for this subscription. Try again."));
+                stop(QT_TR_NOOP("Could not download the files needed for this subscription. Try again."));
                 return;
             }
         }
@@ -356,7 +356,7 @@ namespace Grandpa {
                 return;
             }
             if (code != Sys::CoreElevation::HelperOk || !host_->supervisor()->resetCore()) {
-                stop(tr("Windows permission was not granted. Press Retry to allow the VPN to start."));
+                stop(QT_TR_NOOP("Windows permission was not granted. Press Retry to allow the VPN to start."));
                 return;
             }
             deadline_.start(60000);
@@ -398,23 +398,23 @@ namespace Grandpa {
         using Issue = Recovery::Issue;
         switch (recovery_.issue()) {
         case Issue::Offline:
-            return tr("VPN will reconnect when internet access returns.");
+            return QT_TR_NOOP("VPN will reconnect when internet access returns.");
         case Issue::Service:
-            return failed ? tr("Could not restore the VPN service. Try again.") : tr("Restarting the VPN service…");
+            return failed ? QT_TR_NOOP("Could not restore the VPN service. Try again.") : QT_TR_NOOP("Restarting the VPN service…");
         case Issue::Subscription:
-            return failed ? tr("No working server was found in the updated subscription. Try again.")
-                          : tr("The subscription changed. Selecting another server…");
+            return failed ? QT_TR_NOOP("No working server was found in the updated subscription. Try again.")
+                          : QT_TR_NOOP("The subscription changed. Selecting another server…");
         case Issue::Pool:
-            return failed ? tr("No server in the subscription responded. Try again later.")
-                          : tr("Servers are not responding. Checking the subscription for other servers…");
+            return failed ? QT_TR_NOOP("No server in the subscription responded. Try again later.")
+                          : QT_TR_NOOP("Servers are not responding. Checking the subscription for other servers…");
         case Issue::Network:
-            if (!failed) return tr("Checking the connection after a network change…");
+            if (!failed) return QT_TR_NOOP("Checking the connection after a network change…");
             break;
         case Issue::Server:
         case Issue::None:
             break;
         }
-        return failed ? tr("No server responded. Check your internet connection and try again.") : QString();
+        return failed ? QT_TR_NOOP("No server responded. Check your internet connection and try again.") : QString();
     }
 
     void Controller::updateRecovery(bool live) {
@@ -475,7 +475,7 @@ namespace Grandpa {
             return;
         }
         if (session_.unexpectedConnection(snapshot)) {
-            stop(tr("VPN stopped because the required network settings were not applied."));
+            stop(QT_TR_NOOP("VPN stopped because the required network settings were not applied."));
             return;
         }
         const auto previousIssue = recovery_.issue();

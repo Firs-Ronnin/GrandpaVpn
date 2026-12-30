@@ -116,6 +116,7 @@ namespace {
         QT_TRANSLATE_NOOP("QScrollBar", "Scroll right");
         QT_TRANSLATE_NOOP("QScrollBar", "Scroll down");
         if (guiStartupTranslator != nullptr) {
+            QCoreApplication::removeTranslator(guiStartupTranslator);
             guiStartupTranslator->deleteLater();
         }
         guiStartupTranslator = new QTranslator;

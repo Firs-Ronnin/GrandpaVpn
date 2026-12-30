@@ -149,7 +149,7 @@ int main(int argc, char* argv[]) {
     if (claim.outcome == ClaimOutcome::HandedOff) return 0;
     if (claim.outcome != ClaimOutcome::Owned) {
         std::fprintf(stderr, "GrandpaVpn: cannot open %s (owner PID %lld)\n", qPrintable(wd.absolutePath()), claim.ownerPid);
-        if (!arguments.contains("-tray")) Grandpa::Window::showStartupProblem(claim.outcome);
+        if (!arguments.contains("-tray")) Grandpa::Window::showStartupProblem(claim.outcome, wd.filePath("config"));
         return claim.outcome == ClaimOutcome::LockFailed ? 1 : 0;
     }
 

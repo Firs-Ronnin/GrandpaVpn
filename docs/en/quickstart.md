@@ -2,7 +2,7 @@
 
 [Русский](../../QUICKSTART.txt)
 
-The app's interface is in Russian. English translations of the labels are given in parentheses.
+The app starts in Russian. To switch it, click the GrandpaVpn title three times, or press `Ctrl+Shift+S`, and choose **English**. English labels are given in parentheses below.
 
 ## First launch
 
@@ -21,7 +21,7 @@ To disconnect, press **Выключить VPN** (Turn VPN off). Closing the wind
 | **Подключаемся заново…** (Reconnecting) | Wait while GrandpaVpn looks for a working server. |
 | **Повторить** (Retry) | Press the button to try again. If it keeps failing, check the subscription with your provider. |
 
-## Manage the subscription
+## Settings
 
 Click the GrandpaVpn title at the top of the window three times, or press `Ctrl+Shift+S`.
 
