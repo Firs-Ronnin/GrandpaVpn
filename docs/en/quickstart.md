@@ -27,6 +27,7 @@ Click the GrandpaVpn title at the top of the window three times, or press `Ctrl+
 
 - **Обновить подписку** (Update subscription) downloads the current server list. This also happens automatically while the app is running, including in the tray.
 - **Сменить подписку** (Change subscription) replaces the link. Turn the VPN off first, then press **Вставить ссылку** (Paste link) and **Проверить и сменить** (Check and switch). If the check fails, the old subscription is kept.
+- **Включать VPN вместе с Windows** (Turn VPN on with Windows) starts GrandpaVpn in the notification area when you sign in and turns the VPN on. The window opens only if your attention is needed, for example when Windows asks for permission. The button shows **да** (yes) or **нет** (no); press it to change the setting.
 
 Press **Назад** (Back) to return to the main button.
 

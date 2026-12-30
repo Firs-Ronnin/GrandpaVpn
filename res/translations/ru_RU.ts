@@ -19741,6 +19741,10 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>Grandpa::Controller</name>
     <message>
+        <source>VPN will turn on when the internet is available.</source>
+        <translation>VPN включится, когда появится интернет.</translation>
+    </message>
+    <message>
         <source>Downloading files for the new subscription…</source>
         <translation>Загружаем файлы для новой подписки…</translation>
     </message>
@@ -19868,6 +19872,10 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>Grandpa::Window</name>
     <message>
+        <source>Windows did not allow this setting to be changed.</source>
+        <translation>Windows не разрешила изменить эту настройку.</translation>
+    </message>
+    <message>
         <source>The update is ready. VPN will turn off and GrandpaVpn will reopen when it is installed. Install now?</source>
         <translation>Обновление готово. На время установки VPN выключится, затем GrandpaVpn откроется снова. Установить сейчас?</translation>
     </message>
@@ -19906,6 +19914,14 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>Grandpa::Panel</name>
+    <message>
+        <source>Turn VPN on with Windows: yes</source>
+        <translation>Включать VPN вместе с Windows: да</translation>
+    </message>
+    <message>
+        <source>Turn VPN on with Windows: no</source>
+        <translation>Включать VPN вместе с Windows: нет</translation>
+    </message>
     <message>
         <source>Checking for updates…</source>
         <translation>Проверяем обновления…</translation>

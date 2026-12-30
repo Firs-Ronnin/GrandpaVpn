@@ -17,6 +17,7 @@
 #include "include/engine/EngineHost.h"
 #include "include/global/Configs.hpp"
 #include "include/global/Utils.hpp"
+#include "include/sys/AutoRun.hpp"
 #include "include/ui/app/GuiStartup.h"
 #include "include/ui/profile/dialog_vpn_auth.h"
 
@@ -48,16 +49,21 @@ namespace Grandpa {
         connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason why) {
             if (why == QSystemTrayIcon::Trigger || why == QSystemTrayIcon::DoubleClick) present();
         });
-        if (QSystemTrayIcon::isSystemTrayAvailable()) tray_->show();
+        // At sign-in the taskbar may not be ready yet. Qt adds the icon when it is.
+        tray_->show();
 
         connect(&controller_, &Controller::changed, this, &Window::refresh);
         connect(this, &Panel::toggleRequested, &controller_, &Controller::toggle);
         connect(this, &Panel::subscriptionRequested, &controller_, &Controller::addSubscription);
-        connect(this, &Panel::managementOpened, this, &Window::refresh);
+        connect(this, &Panel::managementOpened, this, [this] {
+            autostart_ = AutoRun_IsEnabled();
+            refresh();
+        });
         connect(this, &Panel::managementClosed, &controller_, &Controller::leaveSubscriptions);
         connect(this, &Panel::refreshRequested, &controller_, &Controller::refreshSubscription);
         connect(this, &Panel::replacementRequested, &controller_, &Controller::replaceSubscription);
         connect(this, &Panel::languageRequested, this, &Window::setEnglish);
+        connect(this, &Panel::autostartRequested, this, &Window::setAutostart);
         connect(this, &Panel::managementOpened, &updater_, [this] { updater_.check(false); });
         connect(this, &Panel::updateRequested, &updater_, &Updater::proceed);
         connect(&updater_, &Updater::changed, this, &Window::refresh);
@@ -67,9 +73,17 @@ namespace Grandpa {
 
     void Window::present() {
         if (closing_) return;
+        background_ = false;
         showNormal();
         raise();
         activateWindow();
+    }
+
+    void Window::startInBackground() {
+        if (!controller_.configured()) return present();
+        winId(); // A hidden window needs a handle to be told about waking from sleep.
+        background_ = true;
+        controller_.connectAutomatically();
     }
 
     void Window::refresh() {
@@ -81,8 +95,12 @@ namespace Grandpa {
                   .subscription = managing() ? controller_.subscriptionInfo() : SubscriptionInfo{},
                   .subscriptionMessage = controller_.subscriptionMessage(), .refreshing = controller_.refreshing(),
                   .english = Configs::dataManager->settingsRepo->language == Configs::SimpleMode::English,
-                  .update = updater_.stage(), .version = updater_.version(), .canInstall = Updater::installed()});
+                  .update = updater_.stage(), .version = updater_.version(), .canInstall = Updater::installed(),
+                  .autostart = autostart_});
         tray_->setToolTip("GrandpaVpn · " + statusText());
+        if (!background_) return;
+        if (controller_.phase() == Session::Phase::Online) background_ = false;
+        else if (controller_.phase() == Session::Phase::Failed || controller_.granting()) present();
     }
 
     void Window::setEnglish(bool english) {
@@ -92,6 +110,13 @@ namespace Grandpa {
         // Sends LanguageChange to every window.
         GuiStartup::LoadTranslator();
         refresh();
+    }
+
+    void Window::setAutostart(bool enabled) {
+        const bool changed = AutoRun_SetEnabled(enabled);
+        autostart_ = AutoRun_IsEnabled();
+        refresh();
+        if (!changed) QMessageBox::warning(this, windowTitle(), tr("Windows did not allow this setting to be changed."));
     }
 
     void Window::installUpdate([[maybe_unused]] const QString &installer) {
@@ -160,6 +185,7 @@ namespace Grandpa {
         shutdown();
         if (reason == Engine::ExitReason::Restart) {
             auto args = LaunchArgs_WithoutPayload(QCoreApplication::arguments()).mid(1);
+            args.removeAll("-tray"); // This is not a sign-in to Windows.
             args << QString("-wait_pid=%1").arg(QCoreApplication::applicationPid());
             QProcess::startDetached(QCoreApplication::applicationFilePath(), args, QCoreApplication::applicationDirPath());
         }

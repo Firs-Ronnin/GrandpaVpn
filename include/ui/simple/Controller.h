@@ -32,6 +32,8 @@ namespace Grandpa {
         void replaceSubscription(const QString &url);
         void leaveSubscriptions();
         void toggle();
+        // Turns the VPN on once. Without any network it waits for one first.
+        void connectAutomatically();
         void requestGrant();
         void networkChanged();
         void shutdown();
@@ -45,6 +47,7 @@ namespace Grandpa {
         }
         void probeSubscription(quint64 attempt, int gid, const QList<int> &remaining);
         void finishReplacement(quint64 attempt, int gid, bool passed);
+        void connectWhenOnline();
         void prepare();
         void downloadAssets(Session::Serial serial, int profile, const QString &error);
         void checkDownload();
@@ -78,6 +81,7 @@ namespace Grandpa {
         bool grantAttempted_ = false;
         bool needGeoIp_ = false;
         bool needGeoSite_ = false;
+        bool autoConnect_ = false;
         bool closing_ = false;
     };
 }

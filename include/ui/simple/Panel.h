@@ -8,6 +8,7 @@
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QScrollArea;
 
 namespace Grandpa {
     class ActionButton;
@@ -32,6 +33,7 @@ namespace Grandpa {
             Update update = Update::Unknown;
             QString version; // The offered one, or the running one when there is no update.
             bool canInstall = false;
+            bool autostart = false;
         };
         Panel();
         void setState(const State &state);
@@ -48,6 +50,7 @@ namespace Grandpa {
         void replacementRequested(const QString &url);
         void languageRequested(bool english);
         void updateRequested();
+        void autostartRequested(bool enabled);
 
     protected:
         void showHint(const QString &message);
@@ -72,10 +75,11 @@ namespace Grandpa {
         int tapCount_ = 0;
         bool managing_ = false;
         bool editing_ = false;
+        QScrollArea *scroll_;
         QWidget *management_;
         QLabel *heading_, *details_, *notice_;
         QLineEdit *replacement_;
-        QPushButton *update_, *replace_, *back_, *russian_, *english_, *upgrade_;
+        QPushButton *update_, *replace_, *back_, *russian_, *english_, *upgrade_, *autostart_;
         QLabel *version_;
         QWidget *languages_;
         int page_ = -1;

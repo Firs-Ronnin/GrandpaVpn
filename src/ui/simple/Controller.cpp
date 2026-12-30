@@ -242,7 +242,26 @@ namespace Grandpa {
         emit changed();
     }
 
+    void Controller::connectAutomatically() {
+        if (!configured_) return;
+        autoConnect_ = true;
+        connectWhenOnline();
+    }
+
+    void Controller::connectWhenOnline() {
+        if (!autoConnect_ || closing_) return;
+        const auto *network = QNetworkInformation::instance();
+        // Only a missing network is worth waiting for. Windows may report a working one as local.
+        if (network && network->reachability() == QNetworkInformation::Reachability::Disconnected) {
+            message_ = QT_TR_NOOP("VPN will turn on when the internet is available.");
+            emit changed();
+            return;
+        }
+        toggle();
+    }
+
     void Controller::toggle() {
+        autoConnect_ = false;
         if (closing_ || !configured_ || importing_ || granting_) return;
         if (phase() == Phase::Online || phase() == Phase::Recovering || phase() == Phase::Downloading) {
             stop();
@@ -388,6 +407,7 @@ namespace Grandpa {
     }
 
     void Controller::networkChanged() {
+        connectWhenOnline();
         if (closing_ || !session_.accepted()) return;
         recovery_.networkChanged(QDateTime::currentMSecsSinceEpoch());
         if (speedEpoch_) host_->tests()->resetSelectorComparison();

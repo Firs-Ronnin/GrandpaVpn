@@ -19,6 +19,8 @@ namespace Grandpa {
         explicit Window(Engine::EngineHost *host);
         static void showStartupProblem(Engine::Bootstrap::ClaimOutcome outcome, const QDir &config);
         void present();
+        // After signing in to Windows: stays in the tray unless the user is needed.
+        void startInBackground();
         void shutdown();
 
     protected:
@@ -32,6 +34,7 @@ namespace Grandpa {
         void refresh();
         void exitFromTray();
         void setEnglish(bool english);
+        void setAutostart(bool enabled);
         void installUpdate(const QString &installer);
         void showAuth(DialogVpnAuth *dialog);
 
@@ -69,5 +72,7 @@ namespace Grandpa {
         QPointer<DialogVpnAuth> auth_;
         bool closing_ = false;
         bool guardFailed_ = false;
+        bool background_ = false;
+        bool autostart_ = false;
     };
 }

@@ -218,7 +218,9 @@ int main(int argc, char* argv[]) {
                            [window = simple.get()](QLocalSocket *) { window->present(); });
         QObject::connect(&a, &QCoreApplication::aboutToQuit, simple.get(), &Grandpa::Window::shutdown);
         host->init(simple.get(), nullptr, Engine::EngineHost::BootStart{});
-        simple->present();
+        // Only the sign-in task passes -tray.
+        if (arguments.contains("-tray")) simple->startInBackground();
+        else simple->present();
     }
 
     Configs::dataManager->RunDeferredMaintenance();

@@ -141,6 +141,19 @@ int main(int argc, char **argv) {
     CHECK(details->text().contains("provider.invalid") && details->text().contains("24"));
     CHECK(details->text().contains("Осталось трафика") && details->text().contains("Действует до"));
     CHECK(main.grab().save(folder + "subscription.png"));
+    // The button shows the state that Windows confirmed, not the one that was asked for.
+    auto *autostart = main.findChild<QPushButton *>("autostart");
+    CHECK(autostart && autostart->isVisible() && autostart->text() == "Включать VPN вместе с Windows: нет");
+    int requests = 0;
+    bool wanted = false;
+    QObject::connect(&main, &Panel::autostartRequested, [&](bool enabled) { ++requests; wanted = enabled; });
+    autostart->click();
+    CHECK(requests == 1 && wanted && autostart->text().endsWith("нет"));
+    account.autostart = true;
+    main.setState(account);
+    CHECK(autostart->text() == "Включать VPN вместе с Windows: да");
+    autostart->click();
+    CHECK(requests == 2 && !wanted);
     update->click();
     CHECK(updates == 1);
     account.refreshing = true;
@@ -152,6 +165,7 @@ int main(int argc, char **argv) {
     main.setState(account);
     CHECK(!details->text().contains("Осталось трафика") && !details->text().contains("Действует до"));
     replace->click();
+    CHECK(!autostart->isVisible());
     CHECK(candidate->isVisible() && update->text() == "Вставить ссылку" && !replace->isEnabled());
     replace->click();
     CHECK(replacements == 0);
@@ -205,6 +219,7 @@ int main(int argc, char **argv) {
     fresh.findChild<QShortcut *>(QString(), Qt::FindDirectChildrenOnly)->activated();
     CHECK(fresh.managing() && toEnglish->isVisible() && toRussian->isChecked());
     CHECK(!fresh.findChild<QPushButton *>("updateSubscription")->isVisible());
+    CHECK(!fresh.findChild<QPushButton *>("autostart")->isVisible());
     CHECK(fresh.grab().save(folder + "language.png"));
     using Update = Panel::Update;
     for (auto stage : {Update::Unknown, Update::Checking, Update::Current, Update::Downloading}) {

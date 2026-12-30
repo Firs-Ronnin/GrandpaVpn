@@ -41,7 +41,7 @@ Closing the window leaves the VPN running in the notification area. To quit, cho
 
 ### Settings
 
-Click the GrandpaVpn title three times or press `Ctrl+Shift+S` to switch the language, update GrandpaVpn, or update or change the subscription. Turn the VPN off before changing the subscription.
+Click the GrandpaVpn title three times or press `Ctrl+Shift+S` to switch the language, turn the VPN on automatically when you sign in to Windows, update GrandpaVpn, or update or change the subscription. Turn the VPN off before changing the subscription.
 
 ### Advanced mode
 

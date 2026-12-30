@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QStyle>
 #include <QTimer>
@@ -89,6 +90,7 @@ namespace Grandpa {
             QLineEdit { background: white; color: #152B44; border: 2px solid #9BAFC8;
                         padding: 10px; border-radius: 9px; font: 18px "Segoe UI"; }
             QLineEdit:focus { border-color: #1851BA; }
+            QScrollArea { background: transparent; }
             #management QPushButton { font: 600 17px "Segoe UI"; min-height: 46px; border-radius: 10px;
                                       border: 2px solid #CFDDF5; background: white; color: #1851BA; }
             #management QPushButton[primary="true"] {
@@ -133,7 +135,17 @@ namespace Grandpa {
         hint_ = label("hint");
         hint_->setMinimumHeight(72);
         buildManagement();
-        column->addWidget(management_);
+        // Scrolls when the settings do not fit on a small screen.
+        scroll_ = new QScrollArea(this);
+        scroll_->setFrameShape(QFrame::NoFrame);
+        scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll_->setFocusPolicy(Qt::NoFocus);
+        scroll_->setWidgetResizable(true);
+        scroll_->setWidget(management_);
+        scroll_->viewport()->setAutoFillBackground(false);
+        management_->setAutoFillBackground(false);
+        management_->show();
+        column->addWidget(scroll_);
         column->addStretch();
         // The minimum height is computed for this width. A narrower window would wrap more lines.
         setMinimumWidth(414);
@@ -198,6 +210,8 @@ namespace Grandpa {
         };
         update_ = button("updateSubscription");
         replace_ = button("replaceSubscription");
+        autostart_ = button("autostart");
+        connect(autostart_, &QPushButton::clicked, this, [this] { emit autostartRequested(!state_.autostart); });
         languages_ = new QWidget(management_);
         auto *row = new QHBoxLayout(languages_);
         row->setContentsMargins(0, 0, 0, 0);
@@ -300,6 +314,8 @@ namespace Grandpa {
         details_->setVisible(state_.configured);
         update_->setVisible(state_.configured);
         replace_->setVisible(state_.configured);
+        autostart_->setVisible(state_.configured && !editing_);
+        autostart_->setText(state_.autostart ? tr("Turn VPN on with Windows: yes") : tr("Turn VPN on with Windows: no"));
         languages_->setVisible(!editing_);
         QString version, upgrade;
         switch (state_.update) {
@@ -378,10 +394,19 @@ namespace Grandpa {
         const int page = managing_ ? (editing_ ? 3 : 2) : (state_.configured ? 1 : 0);
         for (auto *child : findChildren<QWidget *>()) child->ensurePolished();
         management_->layout()->invalidate();
-        layout()->invalidate();
         const auto area = screen()->availableGeometry();
         const int frame = qMax(40, frameGeometry().height() - height());
-        const int needed = qMin(layout()->totalHeightForWidth(width()), area.height() - frame);
+        const int limit = area.height() - frame;
+        if (managing_) {
+            // A scroll area does not ask for the height of its content. Give it what is left.
+            scroll_->setFixedHeight(1);
+            layout()->invalidate();
+            const auto margins = layout()->contentsMargins();
+            const int content = management_->layout()->totalHeightForWidth(width() - margins.left() - margins.right());
+            scroll_->setFixedHeight(qBound(1, limit - layout()->totalHeightForWidth(width()) + 1, content));
+        }
+        layout()->invalidate();
+        const int needed = qMin(layout()->totalHeightForWidth(width()), limit);
         const int before = height();
         setMinimumHeight(needed);
         if (page != page_ && !isMaximized() && !isFullScreen()) resize(width(), needed);
@@ -446,7 +471,7 @@ namespace Grandpa {
         if (state_.guardFailed) hint = tr("The network protection service needs attention. Ask for help.");
         status_->setText(status);
         showHint(hint);
-        management_->setVisible(managing_);
+        scroll_->setVisible(managing_);
         status_->setVisible(!managing_);
         action_->setVisible(!managing_);
         hint_->setVisible(!managing_);
