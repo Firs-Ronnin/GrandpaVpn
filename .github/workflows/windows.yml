@@ -1,6 +1,20 @@
 name: GrandpaVpn Windows x64
 on:
   push:
+    branches: [main]
+    # GitHub applies path filters to branch pushes only. Version tags always build.
+    paths:
+      - '.github/workflows/windows.yml'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - '3rdparty/**'
+      - 'core/gen/*.proto'
+      - 'include/**'
+      - 'src/**'
+      - 'res/**'
+      - 'tests/**'
+      - 'script/check_translations.ps1'
+      - 'script/sync_release.ps1'
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
       - '[vV][0-9]+.[0-9]+.[0-9]+'
@@ -14,19 +28,30 @@ on:
         description: Reuse compiled C and C++ objects with sccache
         type: boolean
         default: true
+      attach_from_run:
+        description: Optional run ID to attach missing release files instead of rebuilding (requires main and tag, published releases update immediately)
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   windows:
-    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && !inputs.attach_from_run) ||
+      (github.event_name == 'push' && !github.event.deleted && (github.ref == 'refs/heads/main' || github.event.created))
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'Warm Qt cache on main' || 'Windows x64' }}
+    concurrency:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'grandpavpn-qt-cache-main' || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: windows-2022
     timeout-minutes: 90
     outputs:
       version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
     env:
+      CACHE_ONLY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       QT_VERSION: "6.12.1_legacy"
       PROTOC_VERSION: "36.2"
       GOTOOLCHAIN: local
@@ -79,6 +104,11 @@ jobs:
           "commit=$sha" >> $env:GITHUB_OUTPUT
           Write-Host "Building GrandpaVpn $version from $sha"
 
+      - name: Test release synchronization offline
+        if: hashFiles('tests/sync_release.ps1') != ''
+        shell: pwsh
+        run: ./tests/sync_release.ps1
+
       - name: Fetch dashboard for the advanced interface
         uses: actions/checkout@v7.0.1
         with:
@@ -88,11 +118,13 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-go@v7.0.0
+        if: env.CACHE_ONLY != 'true'
         with:
           go-version: "1.27.5"
           cache-dependency-path: core/go.sum
 
       - name: Install protobuf tools
+        if: env.CACHE_ONLY != 'true'
         shell: pwsh
         run: |
           $tools = Join-Path $env:RUNNER_TEMP 'protobuf'
@@ -106,6 +138,7 @@ jobs:
           go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
 
       - name: Build Windows core and collect matching DLLs
+        if: env.CACHE_ONLY != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -131,6 +164,7 @@ jobs:
       - name: Test simple connection state transitions
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force build | Out-Null
           cl.exe /nologo /std:c++20 /EHsc /I. tests/simple_session.cpp /Fe:build/simple_session.exe
           if ($LASTEXITCODE) { throw 'Session test build failed' }
           ./build/simple_session.exe
@@ -155,7 +189,7 @@ jobs:
       - name: Set up compiler cache
         id: sccache
         if: github.event_name == 'push' || inputs.compiler_cache
-        continue-on-error: true
+        continue-on-error: ${{ env.CACHE_ONLY != 'true' }}
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.23.0
@@ -202,21 +236,24 @@ jobs:
           ctest --test-dir build -R '^simple_' --no-tests=error --output-on-failure
 
       - name: Assemble Windows package and test routing rules
+        if: env.CACHE_ONLY != 'true'
         shell: bash
         run: bash script/deploy_windows.sh
 
       - name: Save window previews from synthetic tests
-        if: always() && hashFiles('build/panel-checks/**/*.png') != ''
+        if: always() && env.CACHE_ONLY != 'true' && hashFiles('build/panel-checks/**/*.png') != ''
         uses: actions/upload-artifact@v7.0.2
         with:
           name: GrandpaVpn-UI-${{ env.BUILD_SHA }}
           path: build/panel-checks/
 
       - name: Check packaged client and core
+        if: env.CACHE_ONLY != 'true'
         shell: pwsh
         run: ./script/check_windows.ps1
 
       - name: Create ZIP, installer and source snapshot
+        if: env.CACHE_ONLY != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -228,6 +265,7 @@ jobs:
           sha256sum "GrandpaVpn-$INPUT_VERSION-source.zip" >> "GrandpaVpn-$INPUT_VERSION-windows-x64-SHA256SUMS.txt"
 
       - name: Check client and installer versions
+        if: env.CACHE_ONLY != 'true'
         shell: pwsh
         run: |
           $version = $env:INPUT_VERSION
@@ -245,11 +283,13 @@ jobs:
           }
 
       - name: Test installation, update and removal on the runner
+        if: env.CACHE_ONLY != 'true'
         shell: pwsh
         timeout-minutes: 10
         run: ./script/test_installer.ps1 -Version $env:INPUT_VERSION
 
       - name: Upload project source and build inputs
+        if: env.CACHE_ONLY != 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: GrandpaVpn-${{ env.INPUT_VERSION }}-source-and-checksums
@@ -261,6 +301,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Windows ZIP
+        if: env.CACHE_ONLY != 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           archive: false
@@ -268,30 +309,72 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Windows installer
+        if: env.CACHE_ONLY != 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           archive: false
           path: deployment/GrandpaVpn-${{ env.INPUT_VERSION }}-windows-x64-setup.exe
           if-no-files-found: error
 
-  draft_release:
-    name: Prepare draft release
+  release:
+    name: Attach release files
     needs: windows
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
+    # A repair deliberately skips the Windows job. A tag push must pass the full build.
+    if: >-
+      ${{ !cancelled() && (
+        (github.event_name == 'push' && github.ref_type == 'tag' && needs.windows.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.attach_from_run != '' && github.ref == 'refs/heads/main')
+      ) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
-    concurrency: draft-release-${{ github.ref }}
+    concurrency: release-assets-${{ inputs.tag || github.ref_name }}
     env:
-      VERSION: ${{ needs.windows.outputs.version }}
-      BUILD_SHA: ${{ needs.windows.outputs.commit }}
+      RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
     steps:
-      # Use the tested binaries from this run. Keep the portable ZIP intact.
+      - name: Identify the verified tag build
+        id: source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_RUN: ${{ inputs.attach_from_run }}
+          BUILD_VERSION: ${{ needs.windows.outputs.version }}
+          BUILD_SHA: ${{ needs.windows.outputs.commit }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          if ($tag -notmatch '^v?[0-9]+\.[0-9]+\.[0-9]+$') { throw 'A version tag is required' }
+          $version = $tag -replace '^v', ''
+          $sha = $env:BUILD_SHA
+          if ($env:REPAIR_RUN) {
+            if ($env:REPAIR_RUN -notmatch '^[1-9][0-9]*$') { throw 'Expected a numeric Actions run ID' }
+            $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:REPAIR_RUN" | ConvertFrom-Json
+            if ($LASTEXITCODE -or $run.event -ne 'push' -or $run.conclusion -ne 'success' -or
+                $run.path -cne '.github/workflows/windows.yml' -or $run.head_branch -cne $tag -or
+                $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY) {
+              throw 'Select a successful GrandpaVpn Windows tag build for the requested tag'
+            }
+            $sha = $run.head_sha
+          } elseif ($version -cne $env:BUILD_VERSION) { throw 'Tag and build version differ' }
+          if ($sha -notmatch '^[0-9a-f]{40}$') { throw 'Expected a build commit' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "commit=$sha" >> $env:GITHUB_OUTPUT
+
+      - name: Load release script from the workflow commit
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: script/sync_release.ps1
+          sparse-checkout-cone-mode: false
+
+      # Use the tested binaries. Keep the portable ZIP intact.
       - name: Download installer and portable ZIP
         uses: actions/download-artifact@v8
         with:
-          pattern: GrandpaVpn-${{ needs.windows.outputs.version }}-windows-x64*
+          github-token: ${{ inputs.attach_from_run && github.token || '' }}
+          run-id: ${{ inputs.attach_from_run || github.run_id }}
+          pattern: GrandpaVpn-${{ steps.source.outputs.version }}-windows-x64*
           merge-multiple: true
           skip-decompress: true
           path: release
@@ -299,40 +382,16 @@ jobs:
       - name: Download source snapshot and checksums
         uses: actions/download-artifact@v8
         with:
-          name: GrandpaVpn-${{ needs.windows.outputs.version }}-source-and-checksums
+          github-token: ${{ inputs.attach_from_run && github.token || '' }}
+          run-id: ${{ inputs.attach_from_run || github.run_id }}
+          name: GrandpaVpn-${{ steps.source.outputs.version }}-source-and-checksums
           path: release
 
-      - name: Verify release files and create an unpublished draft
+      - name: Verify files, create a draft if needed and add missing assets
         shell: pwsh
-        working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          BUILD_SHA: ${{ steps.source.outputs.commit }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
-          $repo = $env:GITHUB_REPOSITORY
-          if (($tag -replace '^v', '') -cne $env:VERSION) { throw 'Tag and build version differ' }
-          $base = "GrandpaVpn-$env:VERSION-windows-x64"
-          $files = @("$base-setup.exe", "$base.zip", "GrandpaVpn-$env:VERSION-source.zip")
-          $sums = "$base-SHA256SUMS.txt"
-          $lines = @(Get-Content -LiteralPath $sums)
-          if ($lines.Count -ne $files.Count) { throw 'Unexpected checksum manifest' }
-          foreach ($file in $files) {
-            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
-            if ($lines -notcontains "$hash  $file" -and $lines -notcontains "$hash *$file") {
-              throw "SHA-256 mismatch for $file"
-            }
-          }
-
-          # Include drafts in the lookup. Never overwrite assets or publish on a rerun.
-          $existing = @(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name')
-          if ($LASTEXITCODE) { throw 'Could not list releases' }
-          if ($existing -ccontains $tag) {
-            Write-Host "::notice::A release or draft already exists for $tag. Left unchanged."
-            return
-          }
-          $commit = gh api "repos/$repo/commits/tags/$tag" --jq '.sha'
-          if ($LASTEXITCODE -or $commit -cne $env:BUILD_SHA) { throw 'Tag was deleted or moved during the build' }
-          $url = gh release create $tag --repo $repo --verify-tag --draft --generate-notes `
-            --title "GrandpaVpn $env:VERSION" @files $sums
-          if ($LASTEXITCODE) { throw 'Could not prepare release draft' }
-          "[Review draft for $tag]($url)" >> $env:GITHUB_STEP_SUMMARY
+          ./script/sync_release.ps1 -Tag $env:RELEASE_TAG -Version $env:VERSION -Commit $env:BUILD_SHA -Directory release
