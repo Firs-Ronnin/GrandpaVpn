@@ -6,6 +6,7 @@
 #include "include/engine/EnginePolicy.h"
 #include "include/engine/app/Bootstrap.h"
 #include "include/ui/simple/Controller.h"
+#include "include/ui/simple/Updater.h"
 
 class DialogVpnAuth;
 class QAction;
@@ -31,6 +32,7 @@ namespace Grandpa {
         void refresh();
         void exitFromTray();
         void setEnglish(bool english);
+        void installUpdate(const QString &installer);
         void showAuth(DialogVpnAuth *dialog);
 
         // Technical failures go to the controller via startFinished. Never open a second
@@ -61,6 +63,7 @@ namespace Grandpa {
 
         Engine::EngineHost *host_;
         Controller controller_;
+        Updater updater_;
         QSystemTrayIcon *tray_;
         QAction *openAction_, *exitAction_;
         QPointer<DialogVpnAuth> auth_;

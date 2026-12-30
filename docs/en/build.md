@@ -81,6 +81,8 @@ The manual [release checklist](../../TESTING.md) is in Russian.
 
 If the release already exists, the workflow adds only missing files and keeps its description and status. Files added to a published release become public immediately.
 
+Installed clients offer the latest published release. Drafts and pre-releases are ignored. The client relies on the names of the installer and the `SHA256SUMS.txt` file, so do not rename them.
+
 ### Attach missing files without rebuilding
 
 Run the workflow from `main` with the exact tag in **Optional release tag** and the ID of that tag's successful build in **Optional run ID**. The ID is the number after `/actions/runs/` in the run's URL. The original artifacts must not have expired.

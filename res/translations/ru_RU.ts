@@ -19868,6 +19868,10 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>Grandpa::Window</name>
     <message>
+        <source>The update is ready. VPN will turn off and GrandpaVpn will reopen when it is installed. Install now?</source>
+        <translation>Обновление готово. На время установки VPN выключится, затем GrandpaVpn откроется снова. Установить сейчас?</translation>
+    </message>
+    <message>
         <source>GrandpaVpn is already open in another mode. Choose Exit from its tray menu, then try again.</source>
         <translation>GrandpaVpn уже открыт в другом режиме. Нажмите правой кнопкой на значок GrandpaVpn рядом с часами, выберите «Выход» и повторите запуск.</translation>
     </message>
@@ -19902,6 +19906,46 @@ Remove that endpoint from this routing profile as well?</source>
 </context>
 <context>
     <name>Grandpa::Panel</name>
+    <message>
+        <source>Checking for updates…</source>
+        <translation>Проверяем обновления…</translation>
+    </message>
+    <message>
+        <source>Version %1. No updates.</source>
+        <translation>Версия %1. Обновлений нет.</translation>
+    </message>
+    <message>
+        <source>Version %1 is available.</source>
+        <translation>Доступна версия %1.</translation>
+    </message>
+    <message>
+        <source>Update GrandpaVpn</source>
+        <translation>Обновить программу</translation>
+    </message>
+    <message>
+        <source>Open download page</source>
+        <translation>Открыть страницу загрузки</translation>
+    </message>
+    <message>
+        <source>Downloading version %1…</source>
+        <translation>Загружаем версию %1…</translation>
+    </message>
+    <message>
+        <source>Could not check for updates.</source>
+        <translation>Не удалось проверить обновления.</translation>
+    </message>
+    <message>
+        <source>Check again</source>
+        <translation>Проверить ещё раз</translation>
+    </message>
+    <message>
+        <source>Could not download the update.</source>
+        <translation>Не удалось загрузить обновление.</translation>
+    </message>
+    <message>
+        <source>Download again</source>
+        <translation>Загрузить ещё раз</translation>
+    </message>
     <message>
         <source>New subscription link</source>
         <translation>Новая ссылка на подписку</translation>

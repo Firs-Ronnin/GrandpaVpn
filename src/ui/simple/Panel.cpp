@@ -100,7 +100,7 @@ namespace Grandpa {
             #management QPushButton:pressed { background: #DBE8FF; color: #163765; }
             #management QPushButton:disabled { background: #E9EEF6; color: #596980; border-color: #E9EEF6; }
             QLabel#subscriptionDetails { background: white; border-radius: 12px; padding: 14px; }
-            QLabel#subscriptionNotice { color: #3F546D; font-size: 16px; }
+            QLabel#subscriptionNotice, QLabel#version { color: #3F546D; font-size: 16px; }
             QLabel#subscriptionHeading { font: 600 24px "Segoe UI"; }
         )");
         auto *column = new QVBoxLayout(this);
@@ -218,6 +218,9 @@ namespace Grandpa {
         russian_ = language("languageRussian", QStringLiteral("Русский"), false);
         english_ = language("languageEnglish", QStringLiteral("English"), true);
         box->addWidget(languages_);
+        version_ = label("version");
+        upgrade_ = button("updateApp");
+        connect(upgrade_, &QPushButton::clicked, this, &Panel::updateRequested);
         back_ = button("goBack");
         connect(update_, &QPushButton::clicked, this, [this] {
             if (!editing_) {
@@ -298,6 +301,36 @@ namespace Grandpa {
         update_->setVisible(state_.configured);
         replace_->setVisible(state_.configured);
         languages_->setVisible(!editing_);
+        QString version, upgrade;
+        switch (state_.update) {
+        case Update::Unknown:
+        case Update::Checking:
+            version = tr("Checking for updates…");
+            break;
+        case Update::Current:
+            version = tr("Version %1. No updates.").arg(state_.version);
+            break;
+        case Update::Available:
+        case Update::Ready:
+            version = tr("Version %1 is available.").arg(state_.version);
+            upgrade = state_.canInstall ? tr("Update GrandpaVpn") : tr("Open download page");
+            break;
+        case Update::Downloading:
+            version = tr("Downloading version %1…").arg(state_.version);
+            break;
+        case Update::Failed:
+            version = tr("Could not check for updates.");
+            upgrade = tr("Check again");
+            break;
+        case Update::DownloadFailed:
+            version = tr("Could not download the update.");
+            upgrade = tr("Download again");
+            break;
+        }
+        version_->setText(version);
+        version_->setVisible(!editing_);
+        upgrade_->setText(upgrade);
+        upgrade_->setVisible(!editing_ && !upgrade.isEmpty());
         (state_.english ? english_ : russian_)->setChecked(true);
         QString notice = state_.subscriptionMessage;
         if (editing_) notice = tr("We will switch only if a new server responds.");

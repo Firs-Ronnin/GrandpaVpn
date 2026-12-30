@@ -25,7 +25,7 @@ To return to simple mode, exit the app and open GrandpaVpn normally. Only one mo
 | Diagnostics | Log and rule tester | Status messages |
 | Backups | Export and restore, including WebDAV | Hidden |
 
-The package does not include external cores that need a separate executable. Updates from Throne releases are disabled.
+The package does not include external cores that need a separate executable. Updates from Throne releases are disabled. Install new GrandpaVpn versions from the settings in simple mode.
 
 ## Shared data
 

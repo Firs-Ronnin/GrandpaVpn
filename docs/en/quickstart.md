@@ -32,7 +32,11 @@ Press **Назад** (Back) to return to the main button.
 
 ## Update
 
-Right-click the tray icon, choose **Выход** (Exit), and run the new installer. Your subscription is kept. Windows may ask for permission again if the core has changed.
+Open the settings. If a new version is available, press **Обновить программу** (Update GrandpaVpn) and confirm. The VPN turns off, the new version is installed, and GrandpaVpn reopens.
+
+If you use the ZIP version, the button opens the download page. You can also update an installed copy manually: right-click the tray icon, choose **Выход** (Exit), and run the new installer.
+
+Your subscription is kept. Windows may ask for permission again if the core has changed.
 
 ## Uninstall
 

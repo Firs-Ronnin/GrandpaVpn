@@ -16,6 +16,7 @@ namespace Grandpa {
     class Panel : public QWidget {
         Q_OBJECT
     public:
+        enum class Update { Unknown, Checking, Current, Available, Downloading, Ready, Failed, DownloadFailed };
         struct State {
             Session::Phase phase = Session::Phase::Off;
             bool configured = false;
@@ -28,6 +29,9 @@ namespace Grandpa {
             QString subscriptionMessage;
             bool refreshing = false;
             bool english = false;
+            Update update = Update::Unknown;
+            QString version; // The offered one, or the running one when there is no update.
+            bool canInstall = false;
         };
         Panel();
         void setState(const State &state);
@@ -43,6 +47,7 @@ namespace Grandpa {
         void refreshRequested();
         void replacementRequested(const QString &url);
         void languageRequested(bool english);
+        void updateRequested();
 
     protected:
         void showHint(const QString &message);
@@ -70,7 +75,8 @@ namespace Grandpa {
         QWidget *management_;
         QLabel *heading_, *details_, *notice_;
         QLineEdit *replacement_;
-        QPushButton *update_, *replace_, *back_, *russian_, *english_;
+        QPushButton *update_, *replace_, *back_, *russian_, *english_, *upgrade_;
+        QLabel *version_;
         QWidget *languages_;
         int page_ = -1;
     };

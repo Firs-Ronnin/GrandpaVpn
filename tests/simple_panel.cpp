@@ -190,7 +190,12 @@ int main(int argc, char **argv) {
     auto *toRussian = fresh.findChild<QPushButton *>("languageRussian");
     auto *toEnglish = fresh.findChild<QPushButton *>("languageEnglish");
     CHECK(toRussian && toEnglish);
-    int switches = 0;
+    // The update button appears only when there is something to do.
+    auto *upgrade = fresh.findChild<QPushButton *>("updateApp");
+    auto *version = fresh.findChild<QLabel *>("version");
+    CHECK(upgrade && version);
+    int upgrades = 0, switches = 0;
+    QObject::connect(&fresh, &Panel::updateRequested, [&] { ++upgrades; });
     QObject::connect(&fresh, &Panel::languageRequested, [&](bool english) {
         ++switches;
         if (english) app.removeTranslator(&russian);
@@ -201,6 +206,18 @@ int main(int argc, char **argv) {
     CHECK(fresh.managing() && toEnglish->isVisible() && toRussian->isChecked());
     CHECK(!fresh.findChild<QPushButton *>("updateSubscription")->isVisible());
     CHECK(fresh.grab().save(folder + "language.png"));
+    using Update = Panel::Update;
+    for (auto stage : {Update::Unknown, Update::Checking, Update::Current, Update::Downloading}) {
+        fresh.setState({.update = stage, .version = "1.0.1", .canInstall = true});
+        CHECK(!upgrade->isVisible() && version->isVisible() && !version->text().isEmpty());
+    }
+    fresh.setState({.update = Update::Available, .version = "1.0.2"});
+    CHECK(upgrade->isVisible() && upgrade->text() == "Открыть страницу загрузки");
+    fresh.setState({.update = Update::Available, .version = "1.0.2", .canInstall = true});
+    CHECK(upgrade->text() == "Обновить программу" && version->text() == "Доступна версия 1.0.2.");
+    CHECK(fresh.grab().save(folder + "update.png"));
+    upgrade->click();
+    CHECK(upgrades == 1);
     toRussian->click();
     CHECK(switches == 0);
     toEnglish->click();

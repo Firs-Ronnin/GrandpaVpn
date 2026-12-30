@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QProcess>
 #include <QWinEventNotifier>
 #include <windows.h>
 #include "include/sys/windows/RegistryRead.h"
@@ -14,11 +15,24 @@ namespace Sys {
         HANDLE marker_ = nullptr;
         HANDLE stop_ = nullptr;
         QWinEventNotifier notifier_;
+        inline static QString update_;
+        inline static bool relaunch_ = false;
 
     public:
-        InstallSession() {
+        static bool installed() {
             const auto path = QString::fromStdWString(readRegistryString(HKEY_CURRENT_USER, L"Software\\GrandpaVpn", L"InstallPath"));
-            if (path.isEmpty() || QDir(path) != QDir(QCoreApplication::applicationDirPath())) return;
+            return !path.isEmpty() && QDir(path) == QDir(QCoreApplication::applicationDirPath());
+        }
+
+        // Starts this installer once the client has shut down. The caller then exits as usual.
+        // relaunch opens the client with the default data folder afterwards.
+        static void updateOnExit(const QString &installer, bool relaunch) {
+            update_ = installer;
+            relaunch_ = relaunch;
+        }
+
+        InstallSession() {
+            if (!installed()) return;
 
             marker_ = CreateMutexW(nullptr, FALSE, L"Local\\GrandpaVpn-BA12C185-3DA1-47C4-B67A-C510B8C67D0D");
             stop_ = CreateEventW(nullptr, TRUE, FALSE, L"Local\\GrandpaVpn-Uninstall-BA12C185-3DA1-47C4-B67A-C510B8C67D0D");
@@ -28,6 +42,11 @@ namespace Sys {
             notifier_.setEnabled(false);
             if (stop_) CloseHandle(stop_);
             if (marker_) CloseHandle(marker_);
+            // Only now: the installer refuses to run while the marker exists. It shows its own errors.
+            if (update_.isEmpty()) return;
+            QStringList options{"/SILENT", "/NORESTART"};
+            if (relaunch_) options << "/relaunch=1";
+            QProcess::startDetached(update_, options);
         }
 
         bool uninstalling() const {

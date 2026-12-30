@@ -58,6 +58,8 @@ Root: HKCU; Subkey: "Software\GrandpaVpn"; ValueType: string; ValueName: "Instal
 
 [Run]
 Filename: "{app}\GrandpaVpn.exe"; Description: "Открыть GrandpaVpn"; Flags: postinstall nowait skipifsilent
+; Passed by include/sys/windows/InstallSession.h after an update from the client.
+Filename: "{app}\GrandpaVpn.exe"; Flags: nowait; Check: ShouldRelaunch
 
 [Code]
 const
@@ -102,6 +104,11 @@ begin
     ResetEvent(StopEvent);
     CloseHandle(StopEvent);
   end;
+end;
+
+function ShouldRelaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

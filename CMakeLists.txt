@@ -969,6 +969,9 @@ set(SIMPLE_UI
         include/ui/simple/Setup.h
         include/ui/simple/Controller.h
         include/ui/simple/Window.h
+        include/ui/simple/Release.h
+        include/ui/simple/Updater.h
+        src/ui/simple/Updater.cpp
         src/ui/simple/Setup.cpp
         src/ui/simple/Controller.cpp
         src/ui/simple/Window.cpp

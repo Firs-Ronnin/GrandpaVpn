@@ -41,7 +41,7 @@ Closing the window leaves the VPN running in the notification area. To quit, cho
 
 ### Settings
 
-Click the GrandpaVpn title three times or press `Ctrl+Shift+S` to switch the language or to update or change the subscription. Turn the VPN off before changing the subscription.
+Click the GrandpaVpn title three times or press `Ctrl+Shift+S` to switch the language, update GrandpaVpn, or update or change the subscription. Turn the VPN off before changing the subscription.
 
 ### Advanced mode
 
@@ -55,6 +55,7 @@ Both modes share the same data. See [Advanced mode](docs/en/advanced-mode.md).
 
 ## Data and network use
 
+- Opening the settings checks this repository for a new release. After a successful check, it waits an hour before checking again. An update is downloaded only when you press the button, and its SHA-256 checksum is verified.
 - Subscriptions, settings and logs are stored in `%LOCALAPPDATA%\GrandpaVpn` and remain after uninstalling. Keep this folder private because it contains your subscription link.
 - When several servers have similar latency, GrandpaVpn compares their speed about every 10 minutes. Each cycle makes up to five 1 MiB downloads from `speed.cloudflare.com` through the VPN. This may count toward your subscription's traffic limit.
 

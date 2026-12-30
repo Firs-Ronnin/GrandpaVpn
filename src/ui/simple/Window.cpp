@@ -10,6 +10,7 @@
 #include <QTranslator>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include "include/sys/windows/InstallSession.h"
 #endif
 
 #include "include/database/SimpleMode.h"
@@ -57,6 +58,10 @@ namespace Grandpa {
         connect(this, &Panel::refreshRequested, &controller_, &Controller::refreshSubscription);
         connect(this, &Panel::replacementRequested, &controller_, &Controller::replaceSubscription);
         connect(this, &Panel::languageRequested, this, &Window::setEnglish);
+        connect(this, &Panel::managementOpened, &updater_, [this] { updater_.check(false); });
+        connect(this, &Panel::updateRequested, &updater_, &Updater::proceed);
+        connect(&updater_, &Updater::changed, this, &Window::refresh);
+        connect(&updater_, &Updater::ready, this, &Window::installUpdate);
         refresh();
     }
 
@@ -75,7 +80,8 @@ namespace Grandpa {
                   .message = controller_.message(),
                   .subscription = managing() ? controller_.subscriptionInfo() : SubscriptionInfo{},
                   .subscriptionMessage = controller_.subscriptionMessage(), .refreshing = controller_.refreshing(),
-                  .english = Configs::dataManager->settingsRepo->language == Configs::SimpleMode::English});
+                  .english = Configs::dataManager->settingsRepo->language == Configs::SimpleMode::English,
+                  .update = updater_.stage(), .version = updater_.version(), .canInstall = Updater::installed()});
         tray_->setToolTip("GrandpaVpn · " + statusText());
     }
 
@@ -86,6 +92,19 @@ namespace Grandpa {
         // Sends LanguageChange to every window.
         GuiStartup::LoadTranslator();
         refresh();
+    }
+
+    void Window::installUpdate([[maybe_unused]] const QString &installer) {
+        if (closing_) return;
+        present();
+        if (QMessageBox::question(this, windowTitle(),
+                                  tr("The update is ready. VPN will turn off and GrandpaVpn will reopen when it is installed. Install now?"),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes || closing_) return;
+#ifdef Q_OS_WIN
+        // The installer would reopen a client that has its own data folder with the default one.
+        Sys::InstallSession::updateOnExit(installer, Configs::dataManager->settingsRepo->appdataDir.isEmpty());
+#endif
+        exitProgram(Engine::ExitReason::None, false);
     }
 
     void Window::changeEvent(QEvent *event) {
